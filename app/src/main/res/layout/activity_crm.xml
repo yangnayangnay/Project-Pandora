@@ -1,0 +1,11 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/crmRoot" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@color/color_bg_page">
+    <com.google.android.material.appbar.MaterialToolbar android:id="@+id/crmToolbar" style="@style/Widget.Pandora.Toolbar" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" app:navigationIcon="@drawable/ic_back" app:navigationIconTint="@color/color_text_primary" />
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:fillViewport="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <LinearLayout android:id="@+id/crmControls" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="16dp" android:background="@color/color_surface" />
+            <com.example.project_pandora.ui.crm.CrmStatusView android:id="@+id/crmStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="16dp" android:paddingVertical="8dp" android:background="@color/color_surface" android:textColor="@color/color_text_primary" android:textAppearance="@style/TextAppearance.Pandora.BodySmall" android:accessibilityLiveRegion="polite" />
+            <LinearLayout android:id="@+id/crmBody" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="16dp" android:orientation="vertical" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

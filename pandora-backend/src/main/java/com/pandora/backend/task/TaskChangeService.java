@@ -24,6 +24,9 @@ public class TaskChangeService {
     private final HierarchyService hierarchy;
     private final NotificationService notifications;
     private final TaskTagService tags;
+    private com.pandora.backend.crm.CrmTaskLinks businessLinks;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    public void setBusinessLinks(com.pandora.backend.crm.CrmTaskLinks links){this.businessLinks=links;}
 
     public TaskChangeService(JdbcTemplate db, ObjectMapper json, HierarchyService hierarchy, NotificationService notifications, TaskTagService tags) {
         this.db = db; this.json = json; this.hierarchy = hierarchy; this.notifications = notifications;
@@ -99,7 +102,7 @@ public class TaskChangeService {
      * - 时间格式校验
      */
     private void validate(Map<String, Object> data, boolean create) {
-        Set<String> allowed = Set.of("name", "content", "assigneeId", "assigneeIds", "isUrgent", "startTime", "endTime", "progressNote", "tagIds");
+        Set<String> allowed = Set.of("name", "content", "assigneeId", "assigneeIds", "isUrgent", "startTime", "endTime", "progressNote", "tagIds", "businessIds");
         for (String key : data.keySet()) if (!allowed.contains(key)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "不支持的任务编辑字段：" + key + "，执行状态请使用状态流转操作");
         }
@@ -173,6 +176,7 @@ public class TaskChangeService {
         if (!"DELETE".equals(operation)) {
             validate(data, "CREATE".equals(operation));
             validateSchedule(data, before, "CREATE".equals(operation));
+            validateBusinessLinks(actor,before,data);
         }
         if (exempt(role(actor))) {
             Long id = apply(actor, operation, taskId, data);
@@ -199,6 +203,12 @@ public class TaskChangeService {
         result.put("id", id); result.put("requestId", requestId); result.put("approvalStatus", status); result.put("message", message);
         return result;
     }
+    private void validateBusinessLinks(long actor,Map<String,Object> before,Map<String,Object> data){
+        if(businessLinks==null){if(data.containsKey("businessIds"))throw new BusinessException(ErrorCode.BAD_REQUEST,"业务关联暂不可用");return;}
+        List<Long> nextAssignees=data.containsKey("assigneeId")||data.containsKey("assigneeIds")?assigneeIds(data,true):before==null?List.of():businessLinks.assignees(((Number)before.get("id")).longValue());
+        if(data.containsKey("businessIds"))businessLinks.validateTaskSelection(actor,businessLinks.ids(data.get("businessIds")),nextAssignees);
+        if(before!=null&&(data.containsKey("assigneeIds")||data.containsKey("assigneeId"))){long task=((Number)before.get("id")).longValue();var existing=db.queryForList("SELECT b.id,b.owner_id FROM crm_businesses b JOIN crm_business_tasks l ON l.business_id=b.id WHERE l.task_id=?",task);for(var b:existing)businessLinks.requireOverlap(nextAssignees,((Number)b.get("owner_id")).longValue(),db.queryForList("SELECT user_id FROM crm_participants WHERE business_id=?",Long.class,b.get("id")));}
+    }
 
     /**
      * 执行任务变更操作（创建/更新/删除）。
@@ -219,6 +229,7 @@ public class TaskChangeService {
                     bool(data.get("isUrgent")), data.getOrDefault("startTime", java.time.LocalDate.now(java.time.ZoneId.of("Asia/Shanghai")).toString()), data.get("endTime"));
             replaceAssignees(taskId, assignees);
             if (data.containsKey("tagIds")) tags.replace(taskId, data.get("tagIds"));
+            if(data.containsKey("businessIds"))businessLinks.replaceForTask(actor,taskId,businessLinks.ids(data.get("businessIds")));
             for (Long id : assignees) notifications.detectNewTask(taskId, id, actor);
             return taskId;
         }
@@ -248,6 +259,7 @@ public class TaskChangeService {
             for (Long id : nextAssignees) if (!previousAssignees.contains(id)) notifications.detectNewTask(taskId, id, dispatcher);
         }
         if (data.containsKey("tagIds")) tags.replace(taskId, data.get("tagIds"));
+        if(data.containsKey("businessIds"))businessLinks.replaceForTask(actor,taskId,businessLinks.ids(data.get("businessIds")));
         return taskId;
     }
 
@@ -329,6 +341,7 @@ public class TaskChangeService {
             if (!"DELETE".equals(operation)) {
                 validate(data, "CREATE".equals(operation));
                 validateSchedule(data, before, "CREATE".equals(operation));
+                validateBusinessLinks(actor,before,data);
             }
             taskId = apply(actor, operation, taskId, data);
         }

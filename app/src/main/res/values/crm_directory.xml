@@ -1,0 +1,59 @@
+<resources>
+    <string name="crm_included_entitlements">包含权益</string>
+    <string name="crm_no_included_entitlements">该会员暂未配置启用权益。</string>
+    <string name="crm_extra_membership">其他会员资格（可选）</string>
+    <string name="crm_extra_entitlement">其他权益（可选）</string>
+    <string name="crm_stale_filter">已失效的筛选项（可重置）</string>
+    <string name="crm_invalid_period">结束日期不能早于开始日期</string>
+    <string name="crm_prepared_count">准备%1$d项新任务</string>
+    <string name="crm_not_selected">不选择</string>
+    <string name="crm_add_membership_row">增加资格栏</string>
+    <string name="crm_add_entitlement_row">增加权益栏</string>
+    <string name="crm_selected_mark">已选 · %1$s</string>
+    <string name="crm_clear_selection">清空选择</string>
+    <string name="crm_task_picker">关联任务</string>
+    <string name="crm_prepare_task">创建任务并关联</string>
+    <string name="crm_task_prepared">待随业务保存 · %1$s</string>
+    <string name="crm_task_draft_hint">此任务将在保存业务时提交，并沿用原任务审核。</string>
+    <string name="crm_task_draft_confirm">保留到业务表单</string>
+    <string name="crm_pending_tasks_saved">业务已保存，%1$d项新任务待审核，通过后自动关联。</string>
+    <string name="crm_task_keyword">搜索任务、正文或标签</string>
+    <string name="crm_task_status">任务状态</string>
+    <string name="crm_task_assignee">负责人</string>
+    <string name="crm_all_assignees">全部负责人</string>
+    <string name="crm_all_statuses">全部状态</string>
+    <string name="crm_all_tags">全部标签</string>
+    <string name="crm_task_tags">标签</string>
+    <string name="crm_task_time">%1$s — %2$s</string>
+    <string name="crm_task_selection_count">已选%1$d项任务，准备%2$d项新任务</string>
+    <string name="crm_modify">修改</string>
+    <string name="crm_choose_membership">选择会员资格</string>
+    <string name="crm_choose_entitlement">选择权益</string>
+    <string name="crm_remove_selection">移除此项</string>
+    <string name="crm_options_unconfigured">暂无可选项，请先在管理员端配置会员资格与权益选项。</string>
+    <string name="crm_membership_changes">修改会员资格与权益</string>
+    <string name="crm_select_membership_first">请先选择会员资格</string>
+    <string name="crm_legacy_option">原有记录：%1$s</string>
+    <string name="crm_membership_catalog">会员资格与权益</string>
+    <string name="crm_no_start_limit">不限开始</string>
+    <string name="crm_no_end_limit">不限结束</string>
+    <string name="crm_expand_records">展开记录（%1$d）</string>
+    <string name="crm_collapse_records">收起记录（%1$d）</string>
+    <string name="crm_effective_date">生效日期</string>
+    <string name="crm_expiry_date">到期日期</string>
+    <string name="crm_manual_source">手工录入</string>
+    <string name="crm_reload">刷新</string>
+    <string name="crm_create_task">创建任务并关联</string>
+    <string name="crm_business_day_count">%1$s · %2$d 项业务</string>
+    <string name="crm_no_business_today">当天暂无符合条件的业务，可切换日期或调整筛选。</string>
+    <string name="crm_enter_membership">录入会员资格</string>
+    <string name="crm_enter_entitlement">录入权益定义</string>
+    <string name="crm_more_details">更多资料</string>
+    <string name="crm_business_period">业务时间</string>
+    <string name="crm_employee_search">搜索姓名或工号</string><string name="crm_search_filters">搜索与筛选</string><string name="crm_filters_count">筛选 (%1$d)</string><string name="crm_reset">重置</string>
+    <string name="crm_employee_number">工号 %1$s</string><string name="crm_directory_count">筛选 %1$d 人 / 在职员工 %2$d 人</string><string name="crm_record_count">共 %1$d 条可见记录</string>
+    <string name="crm_department">部门</string><string name="crm_team">团队</string><string name="crm_role">职级</string><string name="crm_all_roles">全部职级</string><string name="crm_all_departments">全部部门</string><string name="crm_all_teams">全部团队</string>
+    <string name="crm_founder">创始人</string><string name="crm_dept_head">部门负责人</string><string name="crm_team_leader">团队负责人</string>
+    <string name="crm_no_department">不设部门</string><string name="crm_no_team">不设团队</string><string name="crm_org_unassigned">待配置</string><string name="crm_basic_info">基础资料</string>
+    <string name="crm_expand_filters">展开搜索与筛选</string><string name="crm_collapse_filters">收起搜索与筛选</string><string name="crm_no_profile">暂无可查看的岗位职责</string>
+</resources>

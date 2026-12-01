@@ -39,6 +39,10 @@ public final class DayTasksPopup extends PopupWindow {
 
     public DayTasksPopup(Context context, Calendar date, List<Map<String, Object>> tasks,
                          Consumer<Map<String, Object>> onTaskClick, boolean dailyItems) {
+        this(context,date,tasks,onTaskClick,dailyItems,dailyItems?"项事项":"项任务");
+    }
+    public DayTasksPopup(Context context, Calendar date, List<Map<String, Object>> tasks,
+                         Consumer<Map<String, Object>> onTaskClick, boolean dailyItems,String recordUnit) {
         super(context);
         this.context = context;
         taskCount = tasks.size();
@@ -59,7 +63,7 @@ public final class DayTasksPopup extends PopupWindow {
         content.addView(lunar, lunarParams);
         list = new RecyclerView(context);
         list.setLayoutManager(new LinearLayoutManager(context));
-        list.setContentDescription(title + "，" + tasks.size() + (dailyItems ? "项事项" : "项任务"));
+        list.setContentDescription(title + "，" + tasks.size() + recordUnit);
         list.setAdapter(new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             @NonNull @Override public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
                 LinearLayout row = new LinearLayout(context);

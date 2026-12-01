@@ -56,9 +56,13 @@ public class TaskCreateActivity extends PandoraActivity {
     private boolean taskLoaded;
     // Round19 REQ-19-03: 视图页FAB预设分配人
     private Long presetAssigneeId = null;
+    private boolean returnTaskDraft;
     private boolean editMode;
     private long editTaskId = -1;
     private TaskFormState originalEditState;
+    private final LinkedHashSet<Long> selectedBusinessIds=new LinkedHashSet<>(),originalBusinessIds=new LinkedHashSet<>();
+    private final androidx.activity.result.ActivityResultLauncher<android.content.Intent> businessLauncher=registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),result->{if(result.getResultCode()!=RESULT_OK||result.getData()==null)return;long[] ids=result.getData().getLongArrayExtra("selectedBusinessIds");if(ids==null)return;selectedBusinessIds.clear();for(long id:ids)selectedBusinessIds.add(id);renderBusinesses();onContentChanged();});
+    private void renderBusinesses(){binding.btnTaskBusinesses.setText(getString(R.string.crm_business)+" ("+selectedBusinessIds.size()+")");}
     private AlertDialog exitDialog;
 
     private final androidx.activity.result.ActivityResultLauncher<android.content.Intent> assigneesLauncher =
@@ -90,6 +94,7 @@ public class TaskCreateActivity extends PandoraActivity {
         binding.getRoot().setFocusableInTouchMode(true);
         binding.getRoot().requestFocus();
         BackToolbarHelper.setupBack(binding.toolbar, this::requestExit);
+        returnTaskDraft=getIntent().getBooleanExtra("returnTaskDraft",false);
         editMode = getIntent().getBooleanExtra("editMode", false);
         editTaskId = getIntent().getLongExtra("taskId", -1);
         if (savedInstanceState != null) originalEditState = (TaskFormState) savedInstanceState.getSerializable("originalEditState");
@@ -120,6 +125,9 @@ public class TaskCreateActivity extends PandoraActivity {
         binding.textEndTime.setOnClickListener(v -> showDateTimePicker(true));
 
         binding.btnCreateTask.setOnClickListener(v -> handleCreateTask());
+        long presetBusiness=getIntent().getLongExtra("businessId",0);if(presetBusiness>0&&savedInstanceState==null)selectedBusinessIds.add(presetBusiness);
+        if(savedInstanceState!=null){long[] restored=savedInstanceState.getLongArray("businessIds");if(restored!=null)for(long id:restored)selectedBusinessIds.add(id);long[] original=savedInstanceState.getLongArray("originalBusinessIds");if(original!=null)for(long id:original)originalBusinessIds.add(id);}
+        binding.btnTaskBusinesses.setOnClickListener(v->{leaveTextEditing();businessLauncher.launch(new android.content.Intent(this,com.example.project_pandora.ui.crm.CrmActivity.class).putExtra("selectBusinesses",true).putExtra("taskAssigneeIds",selectedAssigneeIds.stream().mapToLong(Long::longValue).toArray()).putExtra("selectedBusinessIds",selectedBusinessIds.stream().mapToLong(Long::longValue).toArray()));});renderBusinesses();
 
         setupAutoSave();
         binding.taskTags.setOnChanged(this::onContentChanged);
@@ -142,12 +150,13 @@ public class TaskCreateActivity extends PandoraActivity {
             }
             renderAssignees();
         }
-        if (savedInstanceState == null && !editMode) checkDraftRestore();
+        if (savedInstanceState == null && !editMode&&!returnTaskDraft) checkDraftRestore();
+        if(returnTaskDraft){binding.btnCreateTask.setText(R.string.crm_task_draft_confirm);binding.textTaskReviewHint.setText(R.string.crm_task_draft_hint);binding.btnTaskBusinesses.setVisibility(android.view.View.GONE);if(savedInstanceState==null&&getIntent().getStringExtra("taskDraft")!=null)restoreDraft(new com.google.gson.Gson().fromJson(getIntent().getStringExtra("taskDraft"),Map.class));}
         if (editMode && editTaskId > 0 && (savedInstanceState == null || !savedInstanceState.getBoolean("taskLoaded") || originalEditState == null)) loadTaskForEdit();
     }
 
     private void setupAutoSave() {
-        if (!editMode) autoSaveManager = new AutoSaveManager(this, "TASK",
+        if (!editMode&&!returnTaskDraft) autoSaveManager = new AutoSaveManager(this, "TASK",
                 () -> {
                     Map<String, Object> content = new HashMap<>();
                     content.put("editorMode", "CREATE");
@@ -156,6 +165,7 @@ public class TaskCreateActivity extends PandoraActivity {
                     content.put("startTime", selectedStartTime);
                     content.put("endTime", selectedEndTime);
                     content.put("tagIds", binding.taskTags.getSelectedIds());
+                    content.put("businessIds",new ArrayList<>(selectedBusinessIds));
                     boolean isUrgent = binding.rgUrgency.getCheckedRadioButtonId() == R.id.rb_urgent;
                     content.put("isUrgent", isUrgent);
                     content.put("assigneeIds", new ArrayList<>(selectedAssigneeIds));
@@ -251,6 +261,7 @@ public class TaskCreateActivity extends PandoraActivity {
             }
         }
         Object selected = content.get("assigneeIds");
+        Object businesses=content.get("businessIds");if(businesses instanceof List<?>){selectedBusinessIds.clear();for(Object raw:(List<?>)businesses){Long id=com.example.project_pandora.core.util.NumberCompat.toLong(raw);if(id!=null)selectedBusinessIds.add(id);}renderBusinesses();}
         if (selected instanceof List<?>) for (Object value : (List<?>) selected) { Long id = com.example.project_pandora.core.util.NumberCompat.toLong(value); if (id != null) selectedAssigneeIds.add(id); }
         Object legacy = content.get("assigneeId"); Long legacyId = com.example.project_pandora.core.util.NumberCompat.toLong(legacy); if (legacyId != null) selectedAssigneeIds.add(legacyId);
         renderAssignees();
@@ -364,7 +375,7 @@ public class TaskCreateActivity extends PandoraActivity {
     @SuppressWarnings("unchecked")
     private void loadTaskForEdit() {
         binding.btnCreateTask.setEnabled(false);
-        disposables.add(taskApi.getTask(editTaskId).subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread()).subscribe(response -> {
+        disposables.add(taskApi.getTask(editTaskId).flatMap(response->NetworkClient.getInstance(this).createService(com.example.project_pandora.data.remote.CrmApi.class).get("crm/tasks/"+editTaskId+"/businesses").map(related->{if(response.getData()!=null)response.getData().put("_businesses",related.getData());return response;}).onErrorReturn(error->response)).subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread()).subscribe(response -> {
             if (!response.isSuccess() || response.getData() == null) { Toast.makeText(this, response.getMessage(), Toast.LENGTH_LONG).show(); finish(); return; }
             Map<String, Object> task = response.getData();
             binding.editTaskName.setText(java.util.Objects.toString(TaskTags.value(task, "name"), ""));
@@ -381,6 +392,7 @@ public class TaskCreateActivity extends PandoraActivity {
                     assigneeIds.add(id); assigneeNames.add(com.example.project_pandora.ui.people.PeopleDirectory.name(person)); assigneePeople.add(person);
                 }
             }
+            originalBusinessIds.clear();selectedBusinessIds.clear();for(var business:com.example.project_pandora.ui.crm.CrmData.rows(task.get("_businesses"))){long id=com.example.project_pandora.ui.crm.CrmData.id(business.get("id"));originalBusinessIds.add(id);selectedBusinessIds.add(id);}renderBusinesses();
             taskLoaded = true; renderAssignees();
             originalEditState = formState();
             binding.btnCreateTask.setEnabled(true);
@@ -416,6 +428,7 @@ public class TaskCreateActivity extends PandoraActivity {
     }
 
     @Override protected void onSaveInstanceState(Bundle outState) {
+        outState.putLongArray("businessIds",selectedBusinessIds.stream().mapToLong(Long::longValue).toArray());outState.putLongArray("originalBusinessIds",originalBusinessIds.stream().mapToLong(Long::longValue).toArray());
         outState.putSerializable("originalEditState", originalEditState);
         outState.putBoolean("taskLoaded", taskLoaded);
         outState.putString("taskStartTime", selectedStartTime);
@@ -470,11 +483,13 @@ public class TaskCreateActivity extends PandoraActivity {
         request.put("name", name);
         request.put("content", content); // R39 REQ-C06: 正文落库
         request.put("assigneeIds", new ArrayList<>(selectedAssigneeIds));
+        if(!editMode&&!selectedBusinessIds.isEmpty()||editMode&&!selectedBusinessIds.equals(originalBusinessIds))request.put("businessIds",new ArrayList<>(selectedBusinessIds));
         request.put("isUrgent", isUrgent);
         request.put("startTime", selectedStartTime + ":00");
         request.put("endTime", selectedEndTime + ":00");
         request.put("tagIds", binding.taskTags.getSelectedIds());
 
+        if(returnTaskDraft){setResult(RESULT_OK,new android.content.Intent().putExtra("taskDraft",new com.google.gson.Gson().toJson(request)));saveCompleted=true;finish();return;}
         binding.btnCreateTask.setEnabled(false);
         binding.btnCreateTask.setText(editMode ? "提交中..." : "创建中...");
 
@@ -535,7 +550,7 @@ public class TaskCreateActivity extends PandoraActivity {
     private TaskFormState formState() {
         return new TaskFormState(binding.editTaskName.getText().toString(), binding.editTaskContent.getText().toString(),
                 selectedStartTime, selectedEndTime, binding.rgUrgency.getCheckedRadioButtonId() == R.id.rb_urgent,
-                binding.taskTags.getSelectedIds(), selectedAssigneeIds);
+                binding.taskTags.getSelectedIds(), selectedAssigneeIds,selectedBusinessIds);
     }
 
     private void requestExit() {

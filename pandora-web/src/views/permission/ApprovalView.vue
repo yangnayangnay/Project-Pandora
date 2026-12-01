@@ -4,7 +4,7 @@
       <template #header>
         <div style="display: flex; justify-content: space-between; align-items: center;">
           <span>账号审批</span>
-          <el-button type="primary" plain @click="loadPending" :loading="loading">刷新</el-button>
+          <el-button type="primary" plain @click="loadPending" :loading="loading" aria-label="刷新" title="刷新"><el-icon><Refresh /></el-icon></el-button>
         </div>
       </template>
 

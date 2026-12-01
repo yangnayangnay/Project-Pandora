@@ -23,7 +23,7 @@ public class AuditService {
      * Read acknowledgements and token-refresh noise remain excluded.
      */
     private static final List<String> DEFAULT_TYPE_WHITELIST = Arrays.asList(
-            "TASK_CREATE", "TASK_UPDATE", "TASK_DELETE", "TASK_TRANSITION",
+            "CRM_CHANGE", "TASK_CREATE", "TASK_UPDATE", "TASK_DELETE", "TASK_TRANSITION",
             "LOG_CREATE", "LOG_UPDATE", "LOG_DELETE",
             "USER_CREATE", "USER_DEPARTURE", "USER_HANDOVER", "USER_RESTORE", "USER_EMPLOYMENT_UPDATE",
             "USER_ORG_TRANSFER", "USER_PROFILE_ADMIN_UPDATE", "USER_APPROVE", "USER_REJECT", "USER_BATCH_RENAME",

@@ -1,0 +1,349 @@
+package com.pandora.backend.crm;
+
+import com.pandora.backend.common.*;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.*;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import java.nio.file.*;
+import java.util.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+class CrmWorkflowTest {
+    JdbcTemplate db; CrmAccess access;CrmService crm;CrmAttachments files;TransactionTemplate tx;CrmMigration migration;
+    @TempDir Path temporary;
+    @BeforeEach void setup(){
+        var ds=new DriverManagerDataSource("jdbc:h2:mem:crm-"+UUID.randomUUID()+";MODE=MySQL;DB_CLOSE_DELAY=-1","sa","");
+        new ResourceDatabasePopulator(new FileSystemResource("src/main/resources/db/h2_schema.sql")).execute(ds);
+        db=new JdbcTemplate(ds);db.update("DELETE FROM users");
+        db.update("INSERT INTO users(id,username,real_name,password_hash,role,approval_status) VALUES(1,'admin','管理员','keep-admin','ADMIN','APPROVED'),(2,'a','员工甲','keep-a','EMPLOYEE','APPROVED'),(3,'b','员工乙','keep-b','EMPLOYEE','APPROVED'),(4,'founder','创始人','keep-f','FOUNDER','APPROVED'),(5,'c','员工丙','keep-c','EMPLOYEE','APPROVED')");
+        migration=new CrmMigration(db);migration.afterPropertiesSet();access=new CrmAccess(db);crm=new CrmService(db,access);files=new CrmAttachments(db,access,temporary.toString());tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
+    }
+    @AfterEach void clear(){SecurityContextHolder.clearContext();}
+    long membershipOption(String name){return tx.execute(t->((Number)crm.saveMembershipOption(1,"memberships",null,Map.of("system_name","演出服务","name",name)).get("id")).longValue());}
+    long entitlementOption(long parent){return tx.execute(t->((Number)crm.saveMembershipOption(1,"entitlements",null,Map.of("membership_option_id",parent,"name","预约接待")).get("id")).longValue());}
+    Map<String,Object> selection(long option,long right){return new HashMap<>(Map.of("option_id",option,"starts_on","2026-12-01","ends_on","2027-11-30","entitlements",List.of(Map.of("option_id",right))));}
+    @Test void catalogRequiresAdministratorAndHasNoCustomerPrivateFields(){
+        assertThrows(BusinessException.class,()->crm.saveMembershipOption(2,"memberships",null,Map.of("name","越权","system_name","x")));
+        long option=membershipOption("年度资格");entitlementOption(option);
+        assertEquals(Set.of("memberships","entitlements"),crm.membershipOptions(2).keySet());
+        assertEquals(1,((List<?>)crm.membershipOptions(2).get("memberships")).size());
+        assertThrows(BusinessException.class,()->crm.saveMembershipOption(1,"memberships",null,Map.of("name","年度资格","system_name","演出服务")));
+    }
+    @Test void invalidNestedMembershipRollsBackWholeCustomerCreation(){
+        long option=membershipOption("年度资格"),other=membershipOption("另一资格"),right=entitlementOption(other);
+        var payload=customer("不可部分保存");payload.put("membership_selections",List.of(selection(option,right)));
+        assertThrows(BusinessException.class,()->tx.execute(t->crm.saveCustomer(2,null,payload)));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM crm_customers",Integer.class));assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM crm_memberships",Integer.class));
+    }
+    @Test void nestedCreationSavesChoicesAndRevisionsWithoutDuplicates(){
+        long option=membershipOption("年度资格"),right=entitlementOption(option);var payload=customer("完整客户");payload.put("membership_selections",List.of(selection(option,right)));
+        var detail=tx.execute(t->crm.saveCustomer(2,null,payload));long customer=((Number)detail.get("id")).longValue();
+        var membership=((List<Map<String,Object>>)detail.get("memberships")).get(0);var entitlement=((List<Map<String,Object>>)detail.get("entitlements")).get(0);
+        var change=new HashMap<String,Object>(Map.of("id",membership.get("id"),"revision",0,"option_id",option,"ends_on","2028-01-01","entitlements",List.of(Map.of("id",entitlement.get("id"),"revision",0,"option_id",right))));
+        tx.execute(t->crm.saveMembershipSelections(2,customer,Map.of("membership_selections",List.of(change))));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM crm_memberships",Integer.class));assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM crm_entitlements",Integer.class));
+        assertEquals("2028-01-01",db.queryForObject("SELECT CAST(ends_on AS VARCHAR) FROM crm_memberships",String.class));
+        assertThrows(BusinessException.class,()->tx.execute(t->crm.saveMembershipSelections(2,customer,Map.of("membership_selections",List.of(change)))));
+    }
+    @Test void readOnlyAndCrossCustomerChangesCannotAlterMemberships(){
+        long a=customer(2,"客户甲"),b=customer(3,"客户乙"),option=membershipOption("年度资格"),right=entitlementOption(option);
+        tx.execute(t->crm.saveMembershipSelections(2,a,Map.of("membership_selections",List.of(selection(option,right)))));
+        grant("CUSTOMER",a,3,"READ");assertThrows(BusinessException.class,()->tx.execute(t->crm.saveMembershipSelections(3,a,Map.of("membership_selections",List.of()))));
+        long record=db.queryForObject("SELECT id FROM crm_memberships WHERE customer_id=?",Long.class,a);
+        assertThrows(BusinessException.class,()->tx.execute(t->crm.saveMembershipSelections(3,b,Map.of("membership_selections",List.of(Map.of("id",record,"revision",0,"option_id",option,"entitlements",List.of()))))));
+        assertEquals(a,db.queryForObject("SELECT customer_id FROM crm_memberships WHERE id=?",Long.class,record));
+    }
+    @Test void disabledOptionsPreserveHistoryAndCannotBeNewlySelected(){
+        long customer=customer(2,"客户"),option=membershipOption("年度资格"),right=entitlementOption(option);
+        var detail=tx.execute(t->crm.saveMembershipSelections(2,customer,Map.of("membership_selections",List.of(selection(option,right)))));
+        tx.execute(t->crm.saveMembershipOption(1,"memberships",option,Map.of("system_name","演出服务","name","已改名","enabled",0,"revision",0)));
+        assertEquals("年度资格",((List<Map<String,Object>>)crm.customer(2,customer).get("memberships")).get(0).get("name"));
+        assertThrows(BusinessException.class,()->tx.execute(t->crm.saveMembershipSelections(2,customer,Map.of("membership_selections",List.of(selection(option,right))))));
+        var old=((List<Map<String,Object>>)detail.get("memberships")).get(0);tx.execute(t->crm.saveMembershipSelections(2,customer,Map.of("membership_selections",List.of(Map.of("id",old.get("id"),"revision",0,"option_id",option,"entitlements",List.of())))));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM crm_entitlements",Integer.class));
+    }
+    @Test void modifyingLegacyMembershipPreservesItAndServiceReferences(){
+        long customer=customer(2,"历史客户");long record=((Number)tx.execute(t->crm.addCustomerRecord(2,customer,"memberships",Map.of("system_name","旧体系","name","历史资格"))).get("id")).longValue();
+        tx.execute(t->crm.saveMembershipSelections(2,customer,Map.of("membership_selections",List.of(Map.of("id",record,"revision",0,"ends_on","2027-12-31","entitlements",List.of())))));
+        assertEquals("历史资格",db.queryForObject("SELECT name FROM crm_memberships WHERE id=?",String.class,record));
+        tx.execute(t->crm.addCustomerRecord(2,customer,"services",Map.of("name","已交付服务","membership_id",record,"status","COMPLETED","occurred_on","2026-12-01")));
+        long option=membershipOption("新资格");assertThrows(BusinessException.class,()->tx.execute(t->crm.saveMembershipSelections(2,customer,Map.of("membership_selections",List.of(Map.of("id",record,"revision",1,"option_id",option,"entitlements",List.of()))))));
+        assertEquals(record,db.queryForObject("SELECT membership_id FROM crm_services",Long.class));
+    }
+    @Test void matchingCatalogChoicesCanAdoptLegacyRecordsWithoutRewritingServiceHistory(){
+        long customer=customer(2,"历史客户");db.update("INSERT INTO crm_memberships(id,customer_id,system_name,name,notes) VALUES(501,?,'演出服务','年度资格','保留原说明')",customer);db.update("INSERT INTO crm_entitlements(id,customer_id,membership_id,name,description) VALUES(601,?,501,'预约接待','已约定的历史权益')",customer);
+        tx.execute(t->crm.addCustomerRecord(2,customer,"services",Map.of("name","已交付","membership_id",501,"entitlement_id",601,"status","COMPLETED","occurred_on","2026-12-01")));
+        long option=membershipOption("年度资格"),right=entitlementOption(option);
+        assertEquals("保留原说明",db.queryForObject("SELECT notes FROM crm_memberships WHERE id=501",String.class));assertEquals("已约定的历史权益",db.queryForObject("SELECT description FROM crm_entitlements WHERE id=601",String.class));assertEquals(601L,db.queryForObject("SELECT entitlement_id FROM crm_services",Long.class));assertEquals(right,db.queryForObject("SELECT option_id FROM crm_entitlements WHERE id=601",Long.class));
+    }
+    @Test void membershipAutomaticallyIncludesAllEnabledEntitlementsAndIgnoresLegacySubset(){
+        long customer=customer(2,"全套客户"),option=membershipOption("全套资格"),one=entitlementOption(option);
+        long two=((Number)tx.execute(t->crm.saveMembershipOption(1,"entitlements",null,Map.of("membership_option_id",option,"name","演出接待"))).get("id")).longValue();
+        tx.execute(t->crm.saveMembershipOption(1,"entitlements",null,Map.of("membership_option_id",option,"name","暂不提供","enabled",0)));
+        var detail=tx.execute(t->crm.saveMembershipSelections(2,customer,Map.of("membership_selections",List.of(Map.of("option_id",option)))));assertEquals(2,((List<?>)detail.get("entitlements")).size());
+        long other=customer(3,"旧客户端客户");tx.execute(t->crm.saveMembershipSelections(3,other,Map.of("membership_selections",List.of(selection(option,one)))));assertEquals(2,((List<?>)crm.customer(3,other).get("entitlements")).size());
+    }
+    @Test void newAndReenabledCatalogRightsCompleteExistingMembershipsWithoutDuplicates(){
+        long customer=customer(2,"客户"),option=membershipOption("资格");tx.execute(t->crm.saveMembershipSelections(2,customer,Map.of("membership_selections",List.of(Map.of("option_id",option)))));long right=entitlementOption(option);assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM crm_entitlements",Integer.class));
+        tx.execute(t->crm.saveMembershipOption(1,"entitlements",right,Map.of("membership_option_id",option,"name","预约接待","enabled",0,"revision",0)));
+        long other=customer(3,"另一客户");tx.execute(t->crm.saveMembershipSelections(3,other,Map.of("membership_selections",List.of(Map.of("option_id",option)))));assertTrue(((List<?>)crm.customer(3,other).get("entitlements")).isEmpty());
+        tx.execute(t->crm.saveMembershipOption(1,"entitlements",right,Map.of("membership_option_id",option,"name","预约接待","enabled",1,"revision",1)));assertEquals(2,db.queryForObject("SELECT COUNT(*) FROM crm_entitlements",Integer.class));
+        tx.execute(t->new CrmMembershipOptions(db,access).completeAll());assertEquals(2,db.queryForObject("SELECT COUNT(*) FROM crm_entitlements",Integer.class));
+    }
+    @Test void qualificationChangeRetainsObsoleteRowsAndOnlyOffersTheNewBundle(){
+        long customer=customer(2,"换会员客户"),a=membershipOption("原资格"),aRight=entitlementOption(a),b=membershipOption("新资格"),bRight=entitlementOption(b);
+        var detail=tx.execute(t->crm.saveMembershipSelections(2,customer,Map.of("membership_selections",List.of(Map.of("option_id",a)))));long member=((Number)((List<Map<String,Object>>)detail.get("memberships")).get(0).get("id")).longValue();long original=((Number)((List<Map<String,Object>>)detail.get("entitlements")).get(0).get("id")).longValue();
+        tx.execute(t->crm.saveMembershipSelections(2,customer,Map.of("membership_selections",List.of(Map.of("id",member,"revision",0,"option_id",b)))));
+        assertEquals(2,db.queryForObject("SELECT COUNT(*) FROM crm_entitlements",Integer.class));assertEquals(1,((List<?>)crm.customer(2,customer).get("entitlements")).size());assertEquals(1,db.queryForObject("SELECT archived FROM crm_entitlements WHERE id=?",Integer.class,original));
+        assertThrows(BusinessException.class,()->tx.execute(t->crm.addCustomerRecord(2,customer,"services",Map.of("name","错误旧权益","membership_id",member,"entitlement_id",original,"status","COMPLETED","occurred_on","2026-12-01"))));
+    }
+    @Test void repairUsesExactIdentityAndPreservesLegacyTextAndServices(){
+        long customer=customer(2,"补齐客户"),option=membershipOption("资格"),right=entitlementOption(option);tx.execute(t->crm.saveMembershipOption(1,"entitlements",null,Map.of("membership_option_id",option,"name","新增服务")));
+        db.update("INSERT INTO crm_memberships(id,customer_id,system_name,name,notes) VALUES(501,?,'演出服务','资格','旧说明')",customer);db.update("INSERT INTO crm_entitlements(id,customer_id,membership_id,name,description) VALUES(601,?,501,'预约接待','原服务说明')",customer);
+        tx.execute(t->crm.addCustomerRecord(2,customer,"services",Map.of("name","旧交付","membership_id",501,"entitlement_id",601,"status","COMPLETED","occurred_on","2026-12-01")));var before=db.queryForList("SELECT * FROM crm_services");
+        var result=tx.execute(t->new CrmMembershipOptions(db,access).completeAll());assertEquals(1,result.added);assertEquals(1,result.boundMemberships);assertEquals(1,result.boundEntitlements);assertEquals(0,tx.execute(t->new CrmMembershipOptions(db,access).completeAll()).added);assertEquals(before,db.queryForList("SELECT * FROM crm_services"));assertEquals("原服务说明",db.queryForObject("SELECT description FROM crm_entitlements WHERE id=601",String.class));
+        db.update("INSERT INTO crm_memberships(id,customer_id,system_name,name) VALUES(502,?,'其他体系','资格')",customer);var unmatched=tx.execute(t->new CrmMembershipOptions(db,access).completeAll());assertEquals(List.of(502L),unmatched.unidentified);assertNull(db.queryForObject("SELECT option_id FROM crm_memberships WHERE id=502",Long.class));
+    }
+    @Test void concurrentBundleCompletionDoesNotDuplicateRights()throws Exception{
+        long customer=customer(2,"并发客户"),option=membershipOption("资格"),right=entitlementOption(option);db.update("INSERT INTO crm_memberships(id,customer_id,option_id,system_name,name) VALUES(501,?,?,'演出服务','资格')",customer,option);
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);try{var one=pool.submit(()->tx.execute(t->new CrmMembershipOptions(db,access).complete(501)));var two=pool.submit(()->tx.execute(t->new CrmMembershipOptions(db,access).complete(501)));assertEquals(1,one.get(5,java.util.concurrent.TimeUnit.SECONDS).added+two.get(5,java.util.concurrent.TimeUnit.SECONDS).added);}finally{pool.shutdownNow();}assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM crm_entitlements WHERE membership_id=501",Integer.class));
+    }
+    @Test void founderReadsAllContractsIncludingFutureRecordsButCannotEditWithoutGrant(){
+        long first=contract();grant("EMPLOYEE",5,3,"CONTRACT_EDIT");long second=tx.execute(t->((Number)crm.contract(3,null,Map.of("employee_id",5,"name","第二份合同","starts_on","2026-01-01","ends_on","2027-01-01")).get("id")).longValue());
+        assertEquals(2,crm.contracts(4).size());assertFalse(access.contract(4,first,true));assertFalse(access.contract(4,second,true));assertTrue(crm.contracts(1).isEmpty());assertTrue(crm.contracts(2).isEmpty());
+        assertThrows(BusinessException.class,()->tx.execute(t->crm.contract(4,first,Map.of("employee_id",2,"name","越权修改","starts_on","2026-01-01","ends_on","2027-01-01","revision",0))));
+        db.update("UPDATE users SET deleted=1 WHERE id=4");assertThrows(BusinessException.class,()->crm.contracts(4));
+    }
+    @Test void serviceDetailRequiresBothItsCustomerAndLinkedBusinessScope(){
+        long customer=customer(2,"服务客户"),business=business(2,business(2,List.of(customer),List.of(3L)));
+        long service=tx.execute(t->((Number)crm.addCustomerRecord(2,customer,"services",Map.of("name","活动接待","business_id",business,"status","COMPLETED","occurred_on","2026-12-01")).get("id")).longValue());
+        assertEquals("活动接待",crm.serviceDetail(3,service).get("name"));assertEquals("服务客户",crm.serviceDetail(3,service).get("customer_name"));assertThrows(BusinessException.class,()->crm.serviceDetail(4,service));
+        db.update("DELETE FROM crm_participants WHERE business_id=?",business);grant("CUSTOMER",customer,3,"READ");assertThrows(BusinessException.class,()->crm.serviceDetail(3,service));
+    }
+    @Test void preparedBusinessTasksUseOriginalExemptionAndAreLinkedAtomically(){
+        db.update("UPDATE users SET role='FOUNDER' WHERE id=2");crm.setTaskChanges(changes());var payload=business(2,List.of(),List.of(3L));payload.put("new_tasks",List.of(Map.of("name","随业务新建","content","准备接待","assigneeIds",List.of(2L))));
+        var saved=tx.execute(t->crm.saveBusiness(2,null,payload));assertEquals("APPROVED",((List<Map<String,Object>>)saved.get("task_submissions")).get(0).get("approvalStatus"));assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM tasks",Integer.class));assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM crm_business_tasks WHERE business_id=?",Integer.class,saved.get("id")));
+    }
+    @Test void invalidPreparedTaskRollsBackBusinessAndAllOtherPreparedTasks(){
+        db.update("UPDATE users SET role='FOUNDER' WHERE id=2");crm.setTaskChanges(changes());int audit=db.queryForObject("SELECT COUNT(*) FROM audit_logs",Integer.class);
+        var payload=business(2,List.of(),List.of());payload.put("new_tasks",List.of(Map.of("name","有效任务","content","内容","assigneeIds",List.of(2L)),Map.of("name","无交集任务","content","内容","assigneeIds",List.of(5L))));
+        assertThrows(BusinessException.class,()->tx.execute(t->crm.saveBusiness(2,null,payload)));assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM tasks",Integer.class));assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM crm_businesses",Integer.class));assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM task_change_requests",Integer.class));assertEquals(audit,db.queryForObject("SELECT COUNT(*) FROM audit_logs",Integer.class));
+    }
+    @Test void preparedTasksWaitForOriginalApprovalAndRecheckBusinessScope(){
+        db.update("UPDATE users SET role='DEPT_HEAD' WHERE id=2");db.update("INSERT INTO user_hierarchy(superior_id,subordinate_id) VALUES(4,2)");var changes=changes();crm.setTaskChanges(changes);
+        var payload=business(2,List.of(),List.of());payload.put("new_tasks",List.of(Map.of("name","待审任务","content","内容","assigneeIds",List.of(2L))));var saved=tx.execute(t->crm.saveBusiness(2,null,payload));var submission=((List<Map<String,Object>>)saved.get("task_submissions")).get(0);long request=((Number)submission.get("requestId")).longValue();
+        assertEquals("PENDING",submission.get("approvalStatus"));assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM tasks",Integer.class));assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM crm_business_tasks",Integer.class));
+        db.update("UPDATE crm_businesses SET owner_id=3 WHERE id=?",saved.get("id"));assertThrows(BusinessException.class,()->tx.execute(t->changes.decide(4,request,true,null)));assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM tasks",Integer.class));
+        db.update("UPDATE crm_businesses SET owner_id=2 WHERE id=?",saved.get("id"));tx.execute(t->changes.decide(4,request,true,null));assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM crm_business_tasks WHERE business_id=?",Integer.class,saved.get("id")));
+    }
+    @Test void relationshipFiltersRemainInsideVisibilityAndCombineExactly(){
+        long customer=customer(2,"筛选客户");long business=business(2,business(2,List.of(customer),List.of(3L)));
+        db.update("INSERT INTO tasks(id,name,assignee_id,dispatcher_id) VALUES(701,'关联任务',3,2),(702,'他人任务',5,5)");
+        db.update("INSERT INTO crm_business_tasks(business_id,task_id) VALUES(?,701)",business);
+        db.update("INSERT INTO crm_business_tasks(business_id,task_id) VALUES(?,702)",business);
+        assertEquals(List.of(701L),crm.businesses(2,"",null).get(0).get("task_ids"));
+        assertEquals(1,crm.filteredCustomers(2,"",null,2L).size());assertEquals(0,crm.filteredCustomers(2,"",null,3L).size());
+        assertEquals(1,crm.filteredBusinesses(2,"","商业参访",null,2L,3L,customer,701L).size());
+        assertTrue(crm.filteredBusinesses(5,"",null,null,null,null,customer,null).isEmpty());
+        assertTrue(crm.filteredBusinesses(2,"",null,null,null,null,null,702L).isEmpty());
+    }
+    @Test void typeRenameRetainsIdentityAndDisabledTypeRemainsReadableButCannotBeNewlySelected(){
+        long business=business(2,business(2,List.of(),List.of(3L)));
+        var type=crm.businessTypes(1).stream().filter(t->"商业参访".equals(t.get("name"))).findFirst().orElseThrow();long typeId=((Number)type.get("id")).longValue();
+        assertThrows(BusinessException.class,()->tx.executeWithoutResult(s->crm.saveBusinessType(2,typeId,Map.of("name","企业参访","color_index",2,"sort_order",0,"enabled",1,"revision",0))));
+        tx.executeWithoutResult(s->crm.saveBusinessType(1,typeId,Map.of("name","企业参访","color_index",2,"sort_order",0,"enabled",0,"revision",0)));
+        assertEquals("企业参访",crm.business(2,business).get("kind"));assertEquals(typeId,((Number)crm.business(2,business).get("kind_id")).longValue());
+        var data=business(2,List.of(),List.of());data.put("kind","企业参访");assertThrows(BusinessException.class,()->business(2,data));
+    }
+    private com.pandora.backend.task.TaskChangeService changes(){var hierarchy=new com.pandora.backend.hierarchy.HierarchyService();org.springframework.test.util.ReflectionTestUtils.setField(hierarchy,"jdbcTemplate",db);org.springframework.test.util.ReflectionTestUtils.setField(hierarchy,"maxDepth",10);org.springframework.test.util.ReflectionTestUtils.setField(hierarchy,"cycleDetect",true);var service=new com.pandora.backend.task.TaskChangeService(db,new com.fasterxml.jackson.databind.ObjectMapper(),hierarchy,new com.pandora.backend.notification.NotificationService(){@Override public void detectNewTask(Long task,Long assignee,Long dispatcher){}},new com.pandora.backend.task.TaskTagService(db));service.setBusinessLinks(new CrmTaskLinks(db,access));return service;}
+    @Test void pendingTaskAssociationsAppearOnlyAfterApprovalAndPermissionIsRechecked(){
+        db.update("UPDATE users SET role='DEPT_HEAD' WHERE id=2");db.update("INSERT INTO user_hierarchy(superior_id,subordinate_id) VALUES(4,2)");long business=business(2,business(2,List.of(),List.of(3L)));var service=changes();
+        var data=new HashMap<String,Object>(Map.of("name","待审核业务任务","content","准备客户接待","assigneeIds",List.of(2L),"businessIds",List.of(business)));
+        var request=tx.execute(s->service.submit(2,"CREATE",null,data));assertEquals("PENDING",request.get("approvalStatus"));assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM crm_business_tasks",Integer.class));
+        long requestId=((Number)request.get("requestId")).longValue();db.update("UPDATE crm_businesses SET owner_id=3 WHERE id=?",business);
+        assertThrows(BusinessException.class,()->tx.execute(s->service.decide(4,requestId,true,null)));assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM tasks",Integer.class));
+        db.update("UPDATE crm_businesses SET owner_id=2 WHERE id=?",business);var approved=tx.execute(s->service.decide(4,requestId,true,null));assertEquals("APPROVED",approved.get("approvalStatus"));assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM crm_business_tasks",Integer.class));
+    }
+    @Test void unrelatedTaskAssigneesAndReadOnlyBusinessGrantsCannotCreateLinks(){
+        long business=business(2,business(2,List.of(),List.of(3L)));var links=new CrmTaskLinks(db,access);
+        assertThrows(BusinessException.class,()->links.validateTaskSelection(2,List.of(business),List.of(5L)));
+        grant("BUSINESS",business,5,"READ");assertThrows(BusinessException.class,()->links.validateTaskSelection(5,List.of(business),List.of(2L)));
+        db.update("INSERT INTO tasks(id,name,assignee_id,dispatcher_id) VALUES(703,'他人任务',5,5)");assertThrows(BusinessException.class,()->links.validateBusinessTasks(2,List.of(703L),2,List.of(3L)));
+    }
+    @Test void grantSearchAndTargetSelectorDoNotConferBusinessReading(){
+        long customer=customer(2,"企业资料");grant("CUSTOMER",customer,3,"READ");grant("CUSTOMER",customer,5,"CONTACT");
+        assertEquals(1,crm.grants(1,"b","CUSTOMER","READ",3L).size());
+        assertEquals(0,crm.grants(1,"b","CUSTOMER","EDIT",3L).size());
+        assertEquals(1,crm.grants(1,Long.toString(customer),"CUSTOMER","CONTACT",5L).size());
+        var targets=crm.grantTargets(1,"CUSTOMER","企业");assertEquals(1,targets.size());
+        assertEquals(Set.of("id","name"),targets.get(0).keySet().stream().map(k->k.toLowerCase(Locale.ROOT)).collect(java.util.stream.Collectors.toSet()));
+        assertThrows(BusinessException.class,()->crm.customer(1,customer));
+        assertThrows(BusinessException.class,()->crm.grantTargets(2,"CUSTOMER",""));
+        assertThrows(BusinessException.class,()->crm.grants(2,"",null,null,null));
+    }
+    @Test void directoryReusesEmployeeNumberAndOrganizationRulesWithoutChangingStorage(){
+        db.update("UPDATE users SET username='000020',department_id=1,team_id=1 WHERE id=4");
+        var founder=access.people(2).stream().filter(p->((Number)p.get("id")).longValue()==4).findFirst().orElseThrow();
+        assertEquals("000020",founder.get("employee_no"));assertNull(founder.get("department_id"));assertNull(founder.get("department_name"));assertNull(founder.get("team_id"));
+        var person=(Map<?,?>)crm.employeeDetail(2,4).get("person");assertEquals(founder,person);
+        assertEquals(1,db.queryForObject("SELECT department_id FROM users WHERE id=4",Integer.class));
+        assertEquals(1,crm.employees(2,"000020",null,null,null).get("matched"));
+        assertEquals(0,crm.employees(2,"000020",null,1L,null).get("matched"));
+        assertEquals(1,crm.employees(2,"","FOUNDER",null,null).get("matched"));
+        assertEquals(0,crm.employees(2,"","ADMIN",null,null).get("matched"));
+    }
+    @Test void directoryIsCompleteForApprovedActiveEmployeesAndDoesNotExposePrivateFields(){
+        db.update("UPDATE users SET deleted=1 WHERE id=3");db.update("UPDATE users SET approval_status='PENDING' WHERE id=5");
+        var directory=crm.employees(1,"",null,null,null);
+        assertEquals(2,directory.get("total"));assertEquals(2,directory.get("matched"));
+        for(var person:access.people(1))for(String field:List.of("phone","email","id_card","password_hash"))assertFalse(person.containsKey(field));
+        assertTrue(((List<?>)crm.employeeDetail(1,2).get("profile")).isEmpty());
+        assertTrue(((List<?>)crm.employeeDetail(1,2).get("contracts")).isEmpty());
+    }
+    @Test void directoryReflectsRelationshipChangesOnNextRequest(){
+        db.update("UPDATE users SET department_id=1,team_id=1 WHERE id=2");
+        assertEquals(1,crm.employees(2,"a",null,1L,1L).get("matched"));
+        db.update("UPDATE users SET role='FOUNDER' WHERE id=2");
+        assertEquals(0,crm.employees(2,"a",null,1L,1L).get("matched"));
+        assertNull(((Map<?,?>)crm.employeeDetail(2,2).get("person")).get("team_name"));
+    }
+    Map<String,Object> customer(String name){return new LinkedHashMap<>(Map.of("name",name,"kind","ENTERPRISE","phone","13800000000","email",name+"@example.test"));}
+    long customer(long actor,String name){var data=customer(name);data.put("phone",actor==2?"13800000000":"13900000000");return tx.execute(s->((Number)crm.saveCustomer(actor,null,data).get("id")).longValue());}
+    Map<String,Object> business(long owner,List<Long> customers,List<Long> participants){return new LinkedHashMap<>(Map.of("name","参访服务","kind","商业参访","status","PLANNED","owner_id",owner,"customer_ids",customers,"participant_ids",participants));}
+    long business(long actor,Map<String,Object> data){return tx.execute(s->((Number)crm.saveBusiness(actor,null,data).get("id")).longValue());}
+    void grant(String type,long id,long user,String permission){tx.executeWithoutResult(s->crm.grant(1,Map.of("resource_type",type,"resource_id",id,"user_id",user,"permission",permission)));}
+    @Test void additiveMigrationIsRepeatableAndPreservesPersonnelPasswordsAndHistoricalWork(){
+        db.update("INSERT INTO tasks(id,name,status,assignee_id,dispatcher_id) VALUES(100,'旧任务','IN_PROGRESS',2,4)");
+        migration.afterPropertiesSet();new ResourceDatabasePopulator(new FileSystemResource("src/main/resources/db/crm_v1.sql")).execute(db.getDataSource());
+        assertEquals("keep-a",db.queryForObject("SELECT password_hash FROM users WHERE id=2",String.class));assertEquals("旧任务",db.queryForObject("SELECT name FROM tasks WHERE id=100",String.class));assertEquals(4,db.queryForObject("SELECT COUNT(*) FROM crm_migrations",Integer.class));
+    }
+    @Test void administratorAndFounderHaveNoImplicitClientAccessAndContactSearchCannotLeak(){
+        long id=customer(2,"甲企业");assertTrue(crm.customers(1,"",null).isEmpty());assertTrue(crm.customers(4,"",null).isEmpty());
+        assertThrows(BusinessException.class,()->crm.customer(3,id));grant("CUSTOMER",id,3,"READ");
+        assertFalse(crm.customer(3,id).containsKey("phone"));assertTrue(crm.customers(3,"13800000000",null).isEmpty());
+        grant("CUSTOMER",id,3,"EDIT");assertEquals(true,crm.customer(3,id).get("can_manage"));assertFalse(crm.customer(3,id).containsKey("phone"));
+        grant("CUSTOMER",id,3,"CONTACT");assertEquals(1,crm.customers(3,"13800000000",null).size());
+    }
+    @Test void directIdentifierAndCustomerLinkTamperingAreRejectedWithoutPartialBusiness(){
+        long own=customer(2,"甲企业"),other=customer(3,"乙企业");
+        assertThrows(BusinessException.class,()->business(2,business(2,List.of(own,other),List.of(3L))));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM crm_businesses",Integer.class));assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM crm_business_customers",Integer.class));
+    }
+    @Test void multiCustomerAndEmployeeLinksRoundTripAndGrantRevocationTakesEffect(){
+        long a=customer(2,"甲企业"),b=customer(3,"乙企业");grant("CUSTOMER",b,2,"READ");
+        long business=business(2,business(2,List.of(a,b),List.of(3L,5L)));
+        assertEquals(2,((List<?>)crm.business(3,business).get("customers")).size());assertTrue(access.customer(5,a,false));assertFalse(access.customer(5,a,true));assertFalse(crm.customer(5,a).containsKey("phone"));
+        grant("BUSINESS",business,4,"READ");assertEquals(1,crm.businesses(4,"",3L).size());long grantId=db.queryForObject("SELECT id FROM crm_grants WHERE resource_type='BUSINESS' AND user_id=4",Long.class);
+        crm.revoke(1,grantId);assertThrows(BusinessException.class,()->crm.business(4,business));
+    }
+    @Test void duplicateContactRequiresExplicitIndependentRecordAndNeverMerges(){
+        long first=customer(2,"同名");var data=customer("同名");
+        assertThrows(BusinessException.class,()->tx.execute(s->crm.saveCustomer(2,null,data)));
+        data.put("acknowledge_duplicate",true);long second=tx.execute(s->((Number)crm.saveCustomer(2,null,data).get("id")).longValue());assertNotEquals(first,second);
+    }
+    @Test void externalSourceIdentifierIsUniqueEvenWhenDuplicateContactAcknowledged(){
+        var data=customer("外部客户");data.put("source","商城A");data.put("external_id","C-1");tx.execute(s->crm.saveCustomer(2,null,data));data.put("acknowledge_duplicate",true);
+        assertThrows(BusinessException.class,()->tx.execute(s->crm.saveCustomer(2,null,data)));assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM crm_customers",Integer.class));
+    }
+    @Test void staleRevisionCannotOverwriteNewChanges(){
+        long id=customer(2,"甲企业");var data=customer("甲企业");data.put("revision",0);tx.execute(s->crm.saveCustomer(2,id,data));
+        assertThrows(BusinessException.class,()->tx.execute(s->crm.saveCustomer(2,id,data)));assertEquals(1L,db.queryForObject("SELECT revision FROM crm_customers WHERE id=?",Long.class,id));
+    }
+    @Test void serviceMembershipAndEntitlementMustBelongToSameCustomerAndDoNotDeduct(){
+        long id=customer(2,"甲企业");long membership=tx.execute(s->((Number)crm.addCustomerRecord(2,id,"memberships",Map.of("name","年卡","system_name","演出年卡","starts_on","2026-01-01","ends_on","2026-12-31")).get("id")).longValue());
+        long entitlement=tx.execute(s->((Number)crm.addCustomerRecord(2,id,"entitlements",Map.of("membership_id",membership,"name","到店接待")).get("id")).longValue());
+        long other=customer(3,"乙企业");grant("CUSTOMER",other,2,"EDIT");
+        assertThrows(BusinessException.class,()->tx.execute(s->crm.addCustomerRecord(2,other,"services",Map.of("name","冒用资格","membership_id",membership,"occurred_on","2026-12-01","status","COMPLETED","quantity",1))));
+        tx.execute(s->crm.addCustomerRecord(2,id,"services",Map.of("name","接待完成","membership_id",membership,"entitlement_id",entitlement,"occurred_on","2026-12-01","status","COMPLETED","quantity",2)));
+        assertEquals(1,((List<?>)crm.customer(2,id).get("services")).size());assertEquals("年卡",db.queryForObject("SELECT name FROM crm_memberships WHERE id=?",String.class,membership));assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM notifications",Integer.class));
+    }
+    @Test void dateAndQuantityValidationRollBackEntireWrite(){
+        long id=customer(2,"甲企业");assertThrows(BusinessException.class,()->tx.execute(s->crm.addCustomerRecord(2,id,"memberships",Map.of("name","会员","system_name","会员服务","starts_on","2027-01-01","ends_on","2026-01-01"))));
+        assertThrows(BusinessException.class,()->tx.execute(s->crm.addCustomerRecord(2,id,"services",Map.of("name","服务","occurred_on","2026-12-01","status","COMPLETED","quantity",0))));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM crm_memberships",Integer.class));
+    }
+    long contract(){grant("EMPLOYEE",2,3,"CONTRACT_EDIT");return tx.execute(s->((Number)crm.contract(3,null,Map.of("employee_id",2,"name","劳动合同","starts_on","2026-01-01","ends_on","2027-01-01")).get("id")).longValue());}
+    @Test void contractIsSeparatelyAuthorizedIncludingEmployeeSelfAndAdministrator(){
+        long contract=contract();assertTrue(crm.contracts(1).isEmpty());assertTrue(crm.contracts(2).isEmpty());assertEquals(contract,((Number)crm.contractDetail(4,contract).get("id")).longValue());assertEquals(false,crm.contractDetail(4,contract).get("can_edit"));
+        grant("CONTRACT",contract,2,"READ");assertEquals(contract,((Number)crm.contractDetail(2,contract).get("id")).longValue());
+    }
+    @Test void attachmentCannotBeDownloadedByGuessingIdAndInvalidFilesAreRejected()throws Exception{
+        long contract=contract();assertThrows(BusinessException.class,()->files.upload(3,contract,new MockMultipartFile("file","x.html","text/html","<script>bad</script>".getBytes())));
+        var uploaded=files.upload(3,contract,new MockMultipartFile("file","合同.pdf","application/pdf","%PDF-test".getBytes()));long attachment=((Number)uploaded.get("id")).longValue();
+        assertThrows(BusinessException.class,()->files.info(1,attachment));assertThrows(BusinessException.class,()->files.info(2,attachment));assertEquals("%PDF-test",new String(files.resource(files.info(4,attachment)).getInputStream().readAllBytes()));assertThrows(BusinessException.class,()->files.upload(4,contract,new MockMultipartFile("file","x.pdf","application/pdf","%PDF-test".getBytes())));
+        assertEquals("%PDF-test",new String(files.resource(files.info(3,attachment)).getInputStream().readAllBytes()));assertEquals(1,Files.list(temporary).count());
+    }
+    @Test void identityDescriptionNeverChangesOrganizationRoleAndOnlyScopedBusinessIsReturned(){
+        grant("EMPLOYEE",2,3,"EDIT");tx.executeWithoutResult(s->crm.saveEmployee(3,2,Map.of("duties","客户接待","business_identity","资源合伙人")));
+        assertEquals("EMPLOYEE",db.queryForObject("SELECT role FROM users WHERE id=2",String.class));assertThrows(BusinessException.class,()->crm.saveEmployee(2,2,Map.of("duties","越权修改")));
+    }
+    @Test void badGrantTypeAndNonAdministratorCannotEscalate(){
+        assertThrows(BusinessException.class,()->crm.grant(2,Map.of("resource_type","EMPLOYEE","resource_id",2,"user_id",2,"permission","CONTRACT_EDIT")));
+        assertThrows(BusinessException.class,()->crm.grant(1,Map.of("resource_type","BUSINESS","resource_id",99,"user_id",2,"permission","CONTACT")));
+    }
+    @Test void orderFieldsRequireIndependentGrantAndNoFakeSynchronizationIsReported(){
+        long id=customer(2,"甲企业");db.update("INSERT INTO crm_orders(customer_id,source,external_id,order_amount) VALUES(?,'shop','O-1',100)",id);
+        assertTrue(((List<?>)crm.customer(2,id).get("orders")).isEmpty());grant("CUSTOMER",id,2,"ORDER");assertEquals(1,((List<?>)crm.customer(2,id).get("orders")).size());assertEquals("NOT_CONNECTED",crm.customer(2,id).get("order_connection"));
+    }
+    @Test void participantRemovalRevokesInheritedCustomerVisibility(){
+        long customer=customer(2,"甲企业"),business=business(2,business(2,List.of(customer),List.of(3L)));
+        assertTrue(access.customer(3,customer,false));var data=business(2,List.of(customer),List.of());data.put("revision",0);tx.execute(s->crm.saveBusiness(2,business,data));assertFalse(access.customer(3,customer,false));
+    }
+    @Test void failedTransactionLeavesNeitherWorkNorAudit(){
+        int before=db.queryForObject("SELECT COUNT(*) FROM audit_logs",Integer.class);
+        tx.executeWithoutResult(s->{crm.saveCustomer(2,null,customer("回滚"));s.setRollbackOnly();});
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM crm_customers",Integer.class));assertEquals(before,db.queryForObject("SELECT COUNT(*) FROM audit_logs",Integer.class));
+    }
+    @Test void controllerFiltersAndDownloadsEnforceAuthenticationScope()throws Exception{
+        long customer=customer(2,"甲企业");long contract=contract();var uploaded=files.upload(3,contract,new MockMultipartFile("file","file.pdf","application/pdf","%PDF-test".getBytes()));
+        MockMvc http=MockMvcBuilders.standaloneSetup(new CrmController(crm,files,access)).setControllerAdvice(new GlobalExceptionHandler()).build();
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(5L,null,List.of()));
+        http.perform(get("/crm/customers").param("q","甲企业")).andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
+        http.perform(get("/crm/customers/"+customer)).andExpect(status().isForbidden());
+        http.perform(get("/crm/attachments/"+uploaded.get("id"))).andExpect(status().isForbidden());
+        http.perform(get("/crm/grants")).andExpect(status().isForbidden());
+    }
+    @Test void editingABusinessDoesNotDeleteTaskLinksTheEditorCannotRead(){
+        long customer=customer(2,"甲企业");db.update("INSERT INTO tasks(id,name,status,assignee_id,dispatcher_id) VALUES(100,'私有任务','IN_PROGRESS',2,2)");
+        var original=business(2,List.of(customer),List.of(3L));original.put("task_ids",List.of(100L));long business=business(2,original);
+        grant("BUSINESS",business,3,"EDIT");assertTrue(((List<?>)crm.business(3,business).get("tasks")).isEmpty());
+        var edit=business(2,List.of(customer),List.of(3L));edit.put("revision",0);edit.put("task_ids",List.of());tx.execute(s->crm.saveBusiness(3,business,edit));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM crm_business_tasks WHERE business_id=? AND task_id=100",Integer.class,business));
+    }
+    @Test void revokedContractPermissionAndDepartedAccountsCannotReadPrivateAttachments()throws Exception{
+        long contract=contract();long attachment=((Number)files.upload(3,contract,new MockMultipartFile("file","private.pdf","application/pdf","%PDF-test".getBytes())).get("id")).longValue();
+        long permission=db.queryForObject("SELECT id FROM crm_grants WHERE user_id=3 AND permission='CONTRACT_EDIT'",Long.class);crm.revoke(1,permission);assertThrows(BusinessException.class,()->files.info(3,attachment));
+        grant("CONTRACT",contract,3,"READ");db.update("UPDATE users SET deleted=1 WHERE id=3");assertThrows(BusinessException.class,()->files.info(3,attachment));
+    }
+    @Test void privateFileIsRemovedWhenDatabaseTransactionRollsBack()throws Exception{
+        long contract=contract();tx.executeWithoutResult(s->{try{files.upload(3,contract,new MockMultipartFile("file","rollback.pdf","application/pdf","%PDF-test".getBytes()));s.setRollbackOnly();}catch(java.io.IOException error){throw new RuntimeException(error);}});
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM crm_attachments",Integer.class));try(var paths=Files.list(temporary)){assertEquals(0,paths.count());}
+    }
+    @Test void employeeEditsUseRevisionChecksAndNeverSilentlyOverwriteAnotherEditor(){
+        grant("EMPLOYEE",2,3,"EDIT");tx.executeWithoutResult(s->crm.saveEmployee(3,2,Map.of("duties","初始职责")));
+        tx.executeWithoutResult(s->crm.saveEmployee(3,2,Map.of("duties","新职责","revision",0)));
+        assertThrows(BusinessException.class,()->tx.executeWithoutResult(s->crm.saveEmployee(3,2,Map.of("duties","陈旧职责","revision",0))));
+        assertEquals("新职责",db.queryForObject("SELECT duties FROM crm_employee_profiles WHERE user_id=2",String.class));
+    }
+    @Test void employeeServiceHistoryIsFilteredByTheCallersCustomerAndBusinessPermissions(){
+        long customer=customer(2,"甲企业"),business=business(2,business(2,List.of(customer),List.of(3L)));
+        tx.execute(s->crm.addCustomerRecord(2,customer,"services",Map.of("name","服务交付","business_id",business,"occurred_on","2026-12-01","status","COMPLETED","quantity",1)));
+        assertEquals(1,((List<?>)crm.employeeDetail(3,2).get("services")).size());assertTrue(((List<?>)crm.employeeDetail(5,2).get("services")).isEmpty());
+    }
+    @Test void archivedParticipantsKeepTheirAuthorizedBusinessHistoryWithoutBecomingAssignable(){
+        long customer=customer(2,"甲企业");business(2,business(2,List.of(customer),List.of(3L)));db.update("UPDATE users SET deleted=1 WHERE id=3");
+        assertEquals(1,((List<?>)crm.employeeDetail(2,3).get("businesses")).size());assertTrue(access.people(2).stream().noneMatch(p->((Number)p.get("id")).longValue()==3));
+        assertThrows(BusinessException.class,()->crm.employeeDetail(5,3));
+    }
+}

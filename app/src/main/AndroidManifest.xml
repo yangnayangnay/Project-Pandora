@@ -25,6 +25,10 @@
         android:usesCleartextTraffic="true"
         android:name=".PandoraApplication"
         tools:targetApi="31">
+        <activity android:name=".ui.crm.CrmActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".ui.crm.CrmDetailActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".ui.crm.CrmEditActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".ui.crm.CrmTaskPickerActivity" android:exported="false" android:screenOrientation="portrait" />
         <service
             android:name=".notification.PollingForegroundService"
             android:exported="false"

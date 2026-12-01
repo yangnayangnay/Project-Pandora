@@ -65,6 +65,10 @@ public class TaskDetailActivity extends PandoraActivity {
         loadTaskDetail();
     }
 
+    private void loadBusinesses(){
+        var api=com.example.project_pandora.core.network.NetworkClient.getInstance(this).createService(com.example.project_pandora.data.remote.CrmApi.class);
+        tagActions.add(api.get("crm/tasks/"+taskId+"/businesses").subscribeOn(io.reactivex.rxjava3.schedulers.Schedulers.io()).observeOn(AndroidSchedulers.mainThread()).subscribe(response->{binding.taskBusinesses.removeAllViews();android.widget.TextView title=new android.widget.TextView(this);title.setText(R.string.crm_business);binding.taskBusinesses.addView(title);long contextBusiness=getIntent().getLongExtra("businessId",0);if(contextBusiness>0&&getIntent().getBooleanExtra("allowCreateInBusiness",false)){var create=new com.google.android.material.button.MaterialButton(this);create.setText(R.string.crm_create_task);create.setOnClickListener(v->startActivity(new Intent(this,TaskCreateActivity.class).putExtra("businessId",contextBusiness).putExtra("assigneeId",getIntent().getLongExtra("businessOwnerId",0))));binding.taskBusinesses.addView(create);}for(var business:com.example.project_pandora.ui.crm.CrmData.rows(response.getData())){var button=new com.google.android.material.button.MaterialButton(this,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);button.setText(com.example.project_pandora.ui.crm.CrmData.name(business));button.setMinHeight(Math.round(48*getResources().getDisplayMetrics().density));button.setOnClickListener(v->startActivity(new Intent(this,com.example.project_pandora.ui.crm.CrmDetailActivity.class).putExtra("kind","businesses").putExtra("id",com.example.project_pandora.ui.crm.CrmData.id(business.get("id")))));binding.taskBusinesses.addView(button);}},error->{binding.taskBusinesses.removeAllViews();}));
+    }
     private void loadTaskDetail() {
         binding.progressBar.setVisibility(View.VISIBLE);
         taskRepository.getTask(taskId)
@@ -73,7 +77,7 @@ public class TaskDetailActivity extends PandoraActivity {
                         task -> {
                             binding.progressBar.setVisibility(View.GONE);
                             currentTask = task;
-                            displayTask(task);
+                            displayTask(task);loadBusinesses();
                         },
                         error -> {
                             binding.progressBar.setVisibility(View.GONE);

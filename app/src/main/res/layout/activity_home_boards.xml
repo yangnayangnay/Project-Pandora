@@ -33,7 +33,7 @@
                 android:accessibilityLiveRegion="polite" />
             <com.google.android.material.button.MaterialButton android:id="@+id/retryBoard"
                 style="@style/Widget.Pandora.Button.Outlined" android:layout_width="wrap_content" android:layout_height="48dp"
-                android:layout_marginTop="16dp" android:text="重新加载" android:visibility="gone" />
+                android:layout_marginTop="16dp" android:text="" android:minWidth="48dp" android:contentDescription="@string/crm_retry" app:icon="@drawable/ic_refresh_notifications" app:iconGravity="textStart" android:visibility="gone" />
         </LinearLayout>
     </FrameLayout>
 </LinearLayout>

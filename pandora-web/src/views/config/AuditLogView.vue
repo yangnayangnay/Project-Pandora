@@ -67,6 +67,7 @@ const pagination = reactive({ page: 1, size: 20, total: 0 })
 
 // Keep personnel administration and departure handover visible in the system log.
 const operationTypes = [
+  { label: '客户业务与合同变更', value: 'CRM_CHANGE' },
   { label: '创建账号入职', value: 'USER_CREATE' },
   { label: '办理离职', value: 'USER_DEPARTURE' },
   { label: '离职工作交接', value: 'USER_HANDOVER' },

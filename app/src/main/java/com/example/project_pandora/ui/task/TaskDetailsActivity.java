@@ -106,10 +106,10 @@ public final class TaskDetailsActivity extends PandoraActivity {
         filterSummary = text("", 13); filterSummary.setPadding(dp(16), dp(4), dp(16), dp(4)); body.addView(filterSummary);
         LinearLayout resultRow = horizontal(); resultRow.setPadding(dp(12), 0, dp(12), 0);
         resultRow.setVisibility(tableOnly ? View.GONE : View.VISIBLE);
-        count = text("", 13); resultRow.addView(count, new LinearLayout.LayoutParams(0, -2, 1)); resultRow.addView(button("刷新", v -> load())); body.addView(resultRow);
+        count = text("", 13); resultRow.addView(count, new LinearLayout.LayoutParams(0, -2, 1));MaterialButton reload=button("",v->load());reload.setIconResource(R.drawable.ic_refresh_notifications);reload.setContentDescription(getString(R.string.crm_retry));resultRow.addView(reload); body.addView(resultRow);
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); progress.setIndeterminate(true); body.addView(progress, new LinearLayout.LayoutParams(-1, dp(3)));
         message = text("", 14); message.setPadding(dp(20), dp(12), dp(20), dp(12)); message.setMinHeight(dp(48)); message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); body.addView(message);
-        retry = button("重新加载", v -> load()); retry.setVisibility(View.GONE); body.addView(retry);
+        retry = button("", v -> load());retry.setIconResource(R.drawable.ic_refresh_notifications);retry.setContentDescription(getString(R.string.crm_retry)); retry.setVisibility(View.GONE); body.addView(retry);
         table = new HorizontalScrollView(this); table.setFillViewport(true); table.setContentDescription("任务明细表格，左右滑动查看全部字段，上下滑动查看更多任务");
         LinearLayout content = vertical(); int width = TaskDetailsAdapter.totalWidth(this);
         content.addView(TaskDetailsAdapter.row(this, true), new LinearLayout.LayoutParams(width, -2));

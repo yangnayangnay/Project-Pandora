@@ -23,3 +23,9 @@ The administrator system log SHALL display a departure handover's leaving person
 #### Scenario: Historical record lacks a field
 - **WHEN** a legacy record cannot be fully parsed
 - **THEN** its original text is shown and missing information is not invented
+
+### Requirement: CRM changes are traceable
+The system SHALL record successful CRM business and authorization changes without passwords or private contract contents. Failed writes SHALL NOT leave success audit records.
+#### Scenario: Rejected relationship save
+- **WHEN** a related record cannot be accessed
+- **THEN** the write and its success audit are rolled back

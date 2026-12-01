@@ -10,6 +10,7 @@
  * 按 spec.md 6.1 节定义的 14 个分类组织，与后端 AuditLabelMapper.OPERATION_TYPE_MAP 完全一致。
  */
 export const OPERATION_TYPE_MAP = {
+  CRM_CHANGE: '客户业务与合同变更',
   USER_CREATE: '创建账号入职',
   USER_DEPARTURE: '办理离职',
   USER_HANDOVER: '离职工作交接',
@@ -116,6 +117,7 @@ export const OPERATION_TYPE_MAP = {
  * 确保存量数据兼容。与后端 AuditLabelMapper.TARGET_TYPE_MAP 完全一致。
  */
 export const TARGET_TYPE_MAP = {
+  CUSTOMER: '客户', BUSINESS: '业务', CONTRACT: '合同', EMPLOYEE: '员工档案', CRM_GRANT: '业务授权',
   DEPARTMENT: '部门',
   TEAM: '团队',
   // spec.md 6.2 节定义的 19 个目标类型

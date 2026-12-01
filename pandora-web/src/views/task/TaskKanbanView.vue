@@ -8,7 +8,7 @@
             <p style="margin: 4px 0 0 0; color: #6c757d; font-size: 13px;">当前用户未完成任务</p>
           </div>
           <div>
-            <el-button type="primary" plain size="small" @click="loadTasks" :loading="loading">刷新</el-button>
+            <el-button type="primary" plain size="small" @click="loadTasks" :loading="loading" aria-label="刷新" title="刷新"><el-icon><Refresh /></el-icon></el-button>
           </div>
         </div>
       </template>

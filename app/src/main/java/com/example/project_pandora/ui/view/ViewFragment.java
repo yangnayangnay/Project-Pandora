@@ -101,7 +101,7 @@ public class ViewFragment extends Fragment {
             binding.btnTaskDetails.setVisibility(View.GONE);
             binding.fabAddTask.setVisibility(View.GONE);
         }
-        binding.btnCompanyDirectory.setOnClickListener(v -> startActivity(new Intent(requireContext(), CompanyDirectoryActivity.class)));
+        binding.btnCompanyDirectory.setOnClickListener(v -> startActivity(new Intent(requireContext(), com.example.project_pandora.ui.crm.CrmActivity.class)));
         binding.btnTaskDetails.setOnClickListener(v -> startActivity(new Intent(requireContext(), com.example.project_pandora.ui.task.TaskDetailsActivity.class)));
         binding.calendarView.setOnDateSelectedListener((year, month, day) -> {
             selectedDate.set(year, month - 1, day); renderDates();

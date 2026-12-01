@@ -1,0 +1,8 @@
+<com.google.android.material.textfield.TextInputLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto" style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+    app:boxBackgroundColor="@color/color_surface" app:hintTextColor="@color/color_text_secondary">
+    <com.google.android.material.textfield.MaterialAutoCompleteTextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="56dp" android:inputType="none" android:singleLine="false" android:maxLines="3"
+        android:textAppearance="@style/TextAppearance.Pandora.Body" android:textColor="@color/color_text_primary"/>
+</com.google.android.material.textfield.TextInputLayout>

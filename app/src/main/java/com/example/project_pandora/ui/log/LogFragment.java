@@ -62,6 +62,7 @@ public class LogFragment extends Fragment {
         com.example.project_pandora.ui.widget.CompanyBackgrounds.bind(view,
                 com.example.project_pandora.ui.widget.CompanyBackgrounds.Scene.LOG);
         binding.toolbar.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        binding.btnCompanyDirectory.setOnClickListener(v -> startActivity(new Intent(requireContext(), com.example.project_pandora.ui.view.CompanyDirectoryActivity.class)));
 
         logRepository = new LogRepository(requireContext());
         logDisplayLimitConfig = new LogDisplayLimitConfig(requireContext());
@@ -128,28 +129,11 @@ public class LogFragment extends Fragment {
     }
 
     private void setupFilterToggle() {
-        android.view.MenuItem item = binding.toolbar.getMenu().findItem(R.id.actionLogFilters);
-        filterToggle = new com.google.android.material.button.MaterialButton(requireContext(), null,
-                com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        filterToggle.setLayoutParams(new android.view.ViewGroup.LayoutParams(
-                Math.round(104 * getResources().getDisplayMetrics().density),
-                Math.round(48 * getResources().getDisplayMetrics().density)));
-        filterToggle.setMinWidth(0);
-        filterToggle.setMinHeight(Math.round(48 * getResources().getDisplayMetrics().density));
-        filterToggle.setTextSize(14);
-        filterToggle.setCornerRadius(Math.round(14 * getResources().getDisplayMetrics().density));
-        filterToggle.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
-                androidx.core.content.ContextCompat.getColor(requireContext(), R.color.color_accent)));
-        filterToggle.setStrokeColor(android.content.res.ColorStateList.valueOf(
-                androidx.core.content.ContextCompat.getColor(requireContext(), R.color.color_accent)));
-        filterToggle.setTextColor(androidx.core.content.ContextCompat.getColor(requireContext(), R.color.color_on_accent));
+        filterToggle = binding.btnLogFilters;
         filterToggle.setIconGravity(com.google.android.material.button.MaterialButton.ICON_GRAVITY_TEXT_END);
         filterToggle.setIconSize(Math.round(16 * getResources().getDisplayMetrics().density));
         filterToggle.setIconPadding(Math.round(4 * getResources().getDisplayMetrics().density));
         filterToggle.setIconTint(filterToggle.getTextColors());
-        filterToggle.setStateListAnimator(android.animation.AnimatorInflater.loadStateListAnimator(requireContext(), R.animator.pandora_button_press));
-        filterToggle.setStrokeWidth(Math.max(1, Math.round(getResources().getDisplayMetrics().density)));
-        item.setActionView(filterToggle);
         filterToggle.setOnClickListener(view -> {
             filtersExpanded = !filtersExpanded;
             if (!filtersExpanded) {
@@ -164,13 +148,11 @@ public class LogFragment extends Fragment {
 
     private void updateFilterVisibility() {
         binding.cardLogFilters.setVisibility(filtersExpanded ? View.VISIBLE : View.GONE);
-        android.view.MenuItem item = binding.toolbar.getMenu().findItem(R.id.actionLogFilters);
-        if (item != null) item.setTitle(filtersExpanded ? "收起筛选" : "筛选");
         if (filterToggle != null) {
-            filterToggle.setText("筛选" + (activeFilters == 0 ? "" : " (" + activeFilters + ")"));
+            filterToggle.setText(activeFilters == 0 ? getString(R.string.log_filter_action) : getString(R.string.log_filter_action_count,activeFilters));
             filterToggle.setIconResource(filtersExpanded ? R.drawable.ic_triangle_up : R.drawable.ic_triangle_down);
             filterToggle.setIconTint(filterToggle.getTextColors());
-            filterToggle.setContentDescription(filtersExpanded ? "收起日志筛选" : "展开日志筛选");
+            filterToggle.setContentDescription(getString(filtersExpanded ? R.string.log_filter_collapse : R.string.log_filter_expand));
         }
     }
 

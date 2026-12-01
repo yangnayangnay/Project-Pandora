@@ -26,6 +26,7 @@ public final class AuditLabelMapper {
      * 按 spec.md 6.1 节定义的 14 个分类组织。
      */
     private static final Map<String, String> OPERATION_TYPE_MAP = Map.ofEntries(
+            Map.entry("CRM_CHANGE", "客户业务与合同变更"),
             Map.entry("USER_CREATE", "创建账号入职"),
             Map.entry("USER_DEPARTURE", "办理离职"),
             Map.entry("USER_HANDOVER", "离职工作交接"),
@@ -152,6 +153,7 @@ public final class AuditLabelMapper {
             Map.entry("NOTIFICATION", "通知"),
             Map.entry("TOKEN", "令牌"),
             Map.entry("UNKNOWN", "未知"),
+            Map.entry("CUSTOMER", "客户"), Map.entry("BUSINESS", "业务"), Map.entry("CONTRACT", "合同"), Map.entry("EMPLOYEE", "员工档案"), Map.entry("CRM_GRANT", "业务授权"),
             Map.entry("DEPARTMENT", "部门"),
             Map.entry("TEAM", "团队"),
 

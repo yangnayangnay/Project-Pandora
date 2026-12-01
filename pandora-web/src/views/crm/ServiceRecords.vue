@@ -1,0 +1,2 @@
+<template><el-table :data="records||[]" empty-text="暂无可见服务记录"><el-table-column prop="name" label="服务名称" min-width="140" /><el-table-column prop="occurred_on" label="日期" min-width="110" /><el-table-column prop="quantity" label="实际数量" /><el-table-column label="状态"><template #default="{row}">{{ labels(row.status) }}</template></el-table-column></el-table></template>
+<script setup>import { labels } from '@/utils/crmForms';defineProps({records:Array})</script>

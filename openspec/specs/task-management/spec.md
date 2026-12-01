@@ -64,3 +64,27 @@ THEN tasks are displayed in four quadrants
 1. 原需求 Task Status Transition 的五态描述为 2026-11-06 迁移前的旧模型,且遗漏当时真实存在的 ACCEPTED;迁移已将全部历史值收敛为两态并以 ENUM 强制约束。
 2. 原文引用的 TaskListAdapter.getStatusDisplayName、TaskListFragment.setupTabs 在当前代码库不存在,对应旧模型 UI,已随迁移与界面重构失效。
 3. "退回/确认"语义由申请-审批域承担:任务创建与修改经 task_change_requests 申请-审批流(TaskChangeService),权限、密码重置等域各有独立的 APPROVED/REJECTED 生命周期(Android 端对应 TaskReviewsActivity、ResetRequestsActivity),均不属于任务执行状态。
+
+### Requirement: Scoped bidirectional business associations
+Task creation, editing and details SHALL support multiple visible business associations. Changing an association SHALL require business edit permission, task edit permission and at least one task assignee who is the business lead or a participant. Task-side association changes SHALL follow existing task approval and SHALL be revalidated before applying atomically. Business-side task selection SHALL enforce the same permissions and participant rule.
+#### Scenario: Approval pending
+- **WHEN** an ordinary employee submits a task with business associations
+- **THEN** neither the task nor its new associations become effective until the existing approval succeeds
+#### Scenario: Authorization revoked while waiting
+- **WHEN** business edit permission is revoked before a task request is approved
+- **THEN** approval cannot apply that association and the task transaction is rolled back
+#### Scenario: Create from business
+- **WHEN** a permitted editor chooses create task in a business task section
+- **THEN** the existing task form opens with that business preselected and the original approval flow remains effective
+
+### Requirement: Prepare associated tasks while creating business
+Business creation/editing SHALL support preparing new tasks through the existing task form in the task selector. Tasks SHALL remain local to the business draft until saving. Business saving SHALL submit prepared tasks through the original task flow atomically. Exempt tasks SHALL link immediately; pending tasks SHALL link only after approval, with permissions and personnel overlap revalidated.
+#### Scenario: Cancel unsaved business
+- **WHEN** the user prepares tasks and then abandons the business draft
+- **THEN** no server task, task approval or business is created
+#### Scenario: Atomic submission
+- **WHEN** any prepared task fails validation or permission checks
+- **THEN** business changes, task submissions and associations all roll back
+#### Scenario: Pending prepared task
+- **WHEN** a non-exempt actor saves a business with a prepared task
+- **THEN** the original task request is pending, and no task association exists until its normal approval succeeds

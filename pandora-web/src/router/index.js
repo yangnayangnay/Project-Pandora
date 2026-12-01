@@ -19,6 +19,7 @@ const routes = [
     component: () => import('@/components/Layout.vue'),
     redirect: '/user',
     children: [
+      { path: 'crm', name: 'Crm', component: () => import('@/views/crm/CrmView.vue'), meta: { title: '客户与业务管理' } },
       {
         path: 'dashboard',
         name: 'Dashboard',

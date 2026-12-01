@@ -1,0 +1,22 @@
+package com.example.project_pandora.ui.crm;
+import com.example.project_pandora.R;
+import java.util.*;
+public final class CrmForms {
+    private CrmForms(){}
+    public static final class Field {public final String key,type;public final int label;public final boolean required;Field(String key,int label,String type,boolean required){this.key=key;this.label=label;this.type=type;this.required=required;}}
+    private static Field f(String key,int label,String type,boolean required){return new Field(key,label,type,required);}
+    public static List<Field> fields(String kind){switch(kind){
+        case "customerMemberships":return List.of();
+        case "customers":return List.of(f("name",R.string.crm_name,"text",true),f("kind",R.string.crm_customer_kind,"customerKind",true),f("phone",R.string.crm_phone,"text",false),f("email",R.string.crm_email,"text",false),f("address",R.string.crm_address,"text",false),f("notes",R.string.crm_notes,"multiline",false),f("source",R.string.crm_source,"text",false),f("external_id",R.string.crm_external,"text",false));
+        case "businesses":return List.of(f("name",R.string.crm_name,"text",true),f("kind",R.string.crm_business_kind,"businessKind",true),f("owner_id",R.string.crm_owner,"person",true),f("participant_ids",R.string.crm_participants,"people",false),f("customer_ids",R.string.crm_link_customers,"customers",false),f("task_ids",R.string.crm_link_tasks,"tasks",false),f("status",R.string.crm_status_label,"status",true),f("starts_on",R.string.crm_start,"date",false),f("ends_on",R.string.crm_end,"date",false),f("notes",R.string.crm_notes,"multiline",false));
+        case "contacts":return List.of(f("name",R.string.crm_name,"text",true),f("title",R.string.crm_contact_title,"text",false),f("phone",R.string.crm_phone,"text",false),f("email",R.string.crm_email,"text",false));
+        case "memberships":return List.of(f("system_name",R.string.crm_system,"text",true),f("name",R.string.crm_name,"text",true),f("starts_on",R.string.crm_start,"date",false),f("ends_on",R.string.crm_end,"date",false),f("notes",R.string.crm_notes,"multiline",false));
+        case "entitlements":return List.of(f("membership_id",R.string.crm_membership,"memberships",true),f("name",R.string.crm_name,"text",true),f("description",R.string.crm_notes,"multiline",false));
+        case "services":return List.of(f("name",R.string.crm_name,"text",true),f("business_id",R.string.crm_business,"businesses",false),f("membership_id",R.string.crm_membership,"memberships",false),f("entitlement_id",R.string.crm_entitlement,"entitlements",false),f("occurred_on",R.string.crm_date,"date",true),f("status",R.string.crm_status_label,"serviceStatus",true),f("quantity",R.string.crm_quantity,"decimal",true),f("notes",R.string.crm_notes,"multiline",false));
+        case "contracts":return List.of(f("employee_id",R.string.crm_employee,"person",true),f("name",R.string.crm_name,"text",true),f("starts_on",R.string.crm_start,"date",true),f("ends_on",R.string.crm_end,"date",true),f("notes",R.string.crm_notes,"multiline",false));
+        case "employees":return List.of(f("duties",R.string.crm_duties,"multiline",false),f("business_identity",R.string.crm_identity,"text",false));
+        default:throw new IllegalArgumentException(kind);
+    }}
+    public static int limit(String kind,String key){switch(key){case "notes":return kind.equals("memberships")||kind.equals("services")?1000:2000;case "duties":return 2000;case "description":return 1000;case "address":return 300;case "phone":return 32;case "email":case "external_id":return 128;case "source":return 64;case "business_identity":return 200;case "system_name":return 80;case "name":return List.of("businesses","services","contracts").contains(kind)?160:120;default:return 120;}}
+    public static Map<String,Object> payload(String kind,Map<String,Object> form){var out=new LinkedHashMap<String,Object>();for(Field f:fields(kind))if(form.containsKey(f.key))out.put(f.key,form.get(f.key));if(kind.equals("businesses")&&form.containsKey("new_tasks"))out.put("new_tasks",CrmPreparedTasks.payload(form.get("new_tasks")));if(form.containsKey("revision"))out.put("revision",form.get("revision"));if((kind.equals("customers")||kind.equals("customerMemberships"))&&form.containsKey("membership_selections"))out.put("membership_selections",CrmMembershipSelections.payload(form.get("membership_selections")));if(kind.equals("customers"))out.put("acknowledge_duplicate",Boolean.TRUE.equals(form.get("acknowledge_duplicate")));return out;}
+}

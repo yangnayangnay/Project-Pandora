@@ -76,7 +76,7 @@
         android:id="@+id/btn_refresh_server"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="@string/btn_refresh_server"
+        android:text="" android:minWidth="48dp" android:contentDescription="@string/btn_refresh_server" app:icon="@drawable/ic_refresh_notifications" app:iconGravity="textStart"
         android:textSize="13sp"
         android:visibility="gone"
         android:layout_marginBottom="8dp"

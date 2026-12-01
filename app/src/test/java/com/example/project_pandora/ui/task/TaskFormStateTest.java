@@ -8,6 +8,12 @@ import java.util.Map;
 import static org.junit.Assert.*;
 
 public class TaskFormStateTest {
+    @Test public void businessRelationsParticipateInDirtyCheckAndOrderDoesNot(){
+        var first=new TaskFormState("任务","正文",null,null,false,Collections.emptyList(),Arrays.asList(1L),Arrays.asList(10L,20L));
+        var reordered=new TaskFormState("任务","正文",null,null,false,Collections.emptyList(),Arrays.asList(1L),Arrays.asList(20L,10L));
+        var changed=new TaskFormState("任务","正文",null,null,false,Collections.emptyList(),Arrays.asList(1L),Arrays.asList(10L));
+        assertEquals(first,reordered);assertNotEquals(first,changed);
+    }
     private TaskFormState state(String name, String body, String start, String end, boolean urgent,
                                 java.util.List<Long> tags, java.util.List<Long> people) {
         return new TaskFormState(name, body, start, end, urgent, tags, people);

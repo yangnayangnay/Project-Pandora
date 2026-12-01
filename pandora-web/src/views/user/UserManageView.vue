@@ -9,7 +9,7 @@
         </div>
         <div class="header-actions">
           <el-tag :type="isAdmin ? 'warning' : 'info'" effect="plain">{{ isAdmin ? 'ADMIN 可编辑' : 'FOUNDER 只读' }}</el-tag>
-          <el-button :loading="loading" @click="loadUsers">刷新</el-button>
+          <el-button :loading="loading" @click="loadUsers" aria-label="刷新" title="刷新"><el-icon><Refresh /></el-icon></el-button>
         </div>
       </div>
     </template>

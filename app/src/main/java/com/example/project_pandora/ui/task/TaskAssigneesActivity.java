@@ -33,13 +33,15 @@ public final class TaskAssigneesActivity extends PandoraActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() { back(); }
         });
+        boolean single=getIntent().getBooleanExtra("singleSelect",false);
+        if(getIntent().getBooleanExtra("crm",false)){binding.btnConfirmSelection.setText(com.example.project_pandora.R.string.crm_confirm);binding.toolbar.setNavigationContentDescription(com.example.project_pandora.R.string.crm_back);String title=getIntent().getStringExtra("selectionTitle");if(title!=null)binding.toolbar.setTitle(title);}
         binding.peopleDirectory.setSelectionMode(true);
         binding.peopleDirectory.setAllOption("全选 / 取消当前部门人员", false);
         binding.peopleDirectory.configure("按部门、团队查找，或直接搜索姓名 / 账号；已选人员在底部，可点 × 移除。",
                 "暂无可选择人员", this::load, person -> {
                     Long id = NumberCompat.toLong(PeopleDirectory.value(person, "id"));
-                    if (id != null) { if (!selected.add(id)) selected.remove(id); renderSelection(); }
-                }, department -> {
+                    if (id != null) { if(single)selected.clear();if (!selected.add(id)) selected.remove(id); renderSelection(); }
+                }, single?null:department -> {
                     List<Map<String, Object>> rows = department == null ? people : department.people;
                     boolean all = !rows.isEmpty();
                     for (Map<String, Object> row : rows) if (!selected.contains(NumberCompat.toLong(PeopleDirectory.value(row, "id")))) all = false;
@@ -52,7 +54,7 @@ public final class TaskAssigneesActivity extends PandoraActivity {
         if (state != null) binding.peopleDirectory.restoreDirectoryState(state.getBundle("directory"));
         binding.btnClearSelection.setOnClickListener(v -> { selected.clear(); renderSelection(); });
         binding.btnConfirmSelection.setOnClickListener(v -> {
-            if (selected.isEmpty()) return;
+            if (selected.isEmpty() && !getIntent().getBooleanExtra("allowEmpty",getIntent().getBooleanExtra("crm",false))) return;
             ArrayList<String> names = new ArrayList<>(); for (long id : selected) names.add(name(id));
             setResult(Activity.RESULT_OK, new Intent().putExtra("selectedIds", ids()).putStringArrayListExtra("selectedNames", names)); finish();
         });
@@ -65,6 +67,15 @@ public final class TaskAssigneesActivity extends PandoraActivity {
     }
     private void load() {
         binding.peopleDirectory.showLoading(); binding.btnConfirmSelection.setEnabled(false);
+        if(getIntent().getBooleanExtra("crm",false)) {
+            var crm=NetworkClient.getInstance(this).createService(com.example.project_pandora.data.remote.CrmApi.class);
+            requests.add(crm.get("crm/meta").subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread()).subscribe(response->{
+                if(!response.isSuccess()){binding.peopleDirectory.showError();return;}
+                people.clear();people.addAll(com.example.project_pandora.ui.crm.CrmData.rows(
+                        com.example.project_pandora.ui.crm.CrmData.map(response.getData()).get("people")));finishLoad();
+            },error->binding.peopleDirectory.showError()));
+            return;
+        }
         requests.add(new TaskRepository(this).listAssignees().observeOn(AndroidSchedulers.mainThread()).subscribe(rows -> {
             people.clear(); people.addAll(rows);
             long taskId = getIntent().getLongExtra("taskId", -1);
@@ -87,7 +98,7 @@ public final class TaskAssigneesActivity extends PandoraActivity {
     private void renderSelection() {
         binding.peopleDirectory.setSelectedIds(selected);
         binding.textSelectedCount.setText("已选 " + selected.size() + " 人");
-        binding.btnConfirmSelection.setEnabled(!selected.isEmpty());
+        binding.btnConfirmSelection.setEnabled(!selected.isEmpty() || getIntent().getBooleanExtra("allowEmpty",getIntent().getBooleanExtra("crm",false)));
         binding.selectedChips.removeAllViews();
         for (long id : selected) {
             Chip chip = new Chip(this); chip.setText(name(id)); chip.setCheckable(false); chip.setCloseIconVisible(true);

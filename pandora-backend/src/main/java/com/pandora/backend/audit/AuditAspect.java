@@ -83,6 +83,7 @@ public class AuditAspect {
 
         // These records are written with business details inside the account transaction.
         if ("USER_CREATE".equals(operationType) || "USER_DEPARTURE".equals(operationType)) return;
+        if(method.getDeclaringClass().getPackageName().startsWith("com.pandora.backend.crm")) return; // CRM records sanitized transactional summaries itself.
 
         Long targetId = extractTargetId(method, joinPoint.getArgs());
         // 敏感操作：密码相关、登录、注册、创建用户

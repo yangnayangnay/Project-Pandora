@@ -14,7 +14,7 @@
               <el-option label="已拒绝" value="REJECTED" />
               <el-option label="全部申请" value="" />
             </el-select>
-            <el-button :loading="loading" @click="load">刷新</el-button>
+            <el-button :loading="loading" @click="load" aria-label="刷新" title="刷新"><el-icon><Refresh /></el-icon></el-button>
           </div>
         </div>
       </template>
