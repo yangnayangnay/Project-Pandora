@@ -97,13 +97,13 @@ The business month calendar SHALL display every week without clipping. Selecting
 - **THEN** all dates remain reachable and the business list shows only the selected date's scoped records
 
 ### Requirement: Readable customer and employee business detail sections
-Customer and employee archive cards SHALL use the theme's white light-mode surface. Associated businesses SHALL retain type colors and scoped customer, task and time filters. Mobile customer detail SHALL display records directly, collapse only business filters and reuse existing button styles. Membership and entitlement actions in detail SHALL modify records for permitted editors.
+Archive cards SHALL retain the theme's white light-mode surface and associated business type colors with scoped filters. Mobile customer details SHALL display records directly and collapse only business filters. Existing button styles SHALL be reused. Permitted editors SHALL modify membership qualifications; included entitlement definitions SHALL be read-only in customer detail.
 #### Scenario: Direct detail browsing
 - **WHEN** a mobile user opens customer detail
-- **THEN** contacts, memberships, entitlements and service records are directly visible; the triangle filter action beside the business heading expands/collapses only filter controls without hiding records or clearing conditions
+- **THEN** contacts, memberships, entitlements and service records remain directly visible; the triangle business filter action expands/collapses only filter controls without clearing conditions
 #### Scenario: Permission-limited detail
 - **WHEN** a reader cannot manage the customer or see a related task
-- **THEN** no entry action or filter option exposes that protected capability or task
+- **THEN** no action or filter option exposes that protected capability or task
 
 ### Requirement: Administrator maintained membership choices
 Only administrators SHALL maintain reusable membership qualification and entitlement options, including enablement and ordering. An entitlement option SHALL belong to a qualification option. Historical customer records SHALL survive catalog changes; disabled options SHALL remain readable but not newly selectable. Catalog metadata SHALL NOT contain private customer data.
@@ -112,19 +112,22 @@ Only administrators SHALL maintain reusable membership qualification and entitle
 - **THEN** existing customer records remain visible and the option cannot be newly assigned
 
 ### Requirement: Choice-based customer membership entry and modification
-Mobile customer creation SHALL offer optional membership/entitlement selection and existing date pickers. Customer detail SHALL offer modification using the same selection controls. Creation SHALL save the customer and selected records atomically. Modification SHALL enforce customer editing scope, record ownership, optimistic revisions and qualification/entitlement consistency, preserving existing service references and historical records.
+Customer creation and membership modification SHALL select qualifications with existing date pickers and automatically include all enabled entitlement definitions belonging to them. Customer forms SHALL display included entitlements without individual assignment controls. Saving SHALL remain atomic and enforce editing scope, ownership and revisions, preserving historical service references.
 #### Scenario: Invalid nested choice
-- **WHEN** creation includes an entitlement from a different qualification or an unavailable option
-- **THEN** the entire customer creation is rejected without partial customer or membership records
+- **WHEN** a legacy client submits a choice from another qualification or an unavailable option
+- **THEN** the request is rejected atomically without partial customer or membership records
 #### Scenario: Concurrent or cross-customer modification
 - **WHEN** a modifier supplies another customer's record or a stale revision
 - **THEN** the update is rejected and all prior records remain unchanged
+#### Scenario: Full membership bundle
+- **WHEN** a customer receives a configured qualification without selecting individual entitlements
+- **THEN** every enabled entitlement belonging to it is assigned exactly once
 
 ### Requirement: Direct dropdown editing and reusable relationship selection
-Mobile customer type, membership, entitlement, business type and status fields SHALL open anchored dropdowns. Selection SHALL update that field without redundant choose buttons. Relationship selectors SHALL use full pages with existing search/filter controls and styling. Business/customer filters and editors SHALL reuse the same personnel picker.
+Mobile customer type, membership, business type, status and service-entry entitlement fields SHALL open anchored dropdowns. Customer membership forms SHALL show included entitlements read-only. Relationship selectors SHALL retain full-page existing search/filter controls and styling, and business/customer filters and editors SHALL reuse the same personnel picker.
 #### Scenario: Membership field change
-- **WHEN** the user taps a membership field and chooses an option
-- **THEN** its entitlement fields offer matching choices and the original form retains changes until saved
+- **WHEN** the user chooses a qualification in a customer form
+- **THEN** all its corresponding included entitlements are displayed without individual assignment controls, and changes remain in the form until saved
 #### Scenario: Search related objects
 - **WHEN** the user selects a related customer or task
 - **THEN** customer type/owner or task time/assignee/status/tag filters apply within existing visibility; cancelling preserves the original selection
@@ -134,3 +137,12 @@ Mobile service delivery records SHALL remain directly visible and clickable to a
 #### Scenario: Service navigation
 - **WHEN** a permitted user opens a service record
 - **THEN** the service and its permitted related links are readable, without granting hidden customer or business access
+
+### Requirement: Complete membership bundles without rewriting fulfillment
+Existing identifiable memberships SHALL receive missing enabled entitlements idempotently. New or re-enabled catalog entitlements SHALL be added to matching memberships. Existing names, descriptions and service references SHALL remain intact; obsolete unreferenced assignments SHALL be retained as historical records. Actual service entry SHALL still choose the entitlement used and SHALL NOT deduct balances automatically.
+#### Scenario: Repeat completion
+- **WHEN** existing memberships are completed twice
+- **THEN** the second completion creates no duplicates and does not change original service rows
+#### Scenario: Unidentified legacy membership
+- **WHEN** no unique qualification matches both its system and name
+- **THEN** it is preserved and reported without guessing an association
