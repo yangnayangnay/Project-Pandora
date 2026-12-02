@@ -122,4 +122,12 @@ body {
   .el-form-item__content { min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .el-button { transition: none; } .el-button:not(.is-disabled):active { transform: none; } }
+/* Shared foundations: keep desktop density, allow larger touch targets on small screens. */
+:root{--product-page-gap:16px;--product-control-gap:12px;--product-card-radius:16px}
+.el-button:not(.is-link){min-height:40px;height:auto;line-height:1.5;padding:8px 12px;font-size:14px;white-space:normal;overflow-wrap:anywhere}
+.el-button+.el-button{margin-left:8px}.el-button:focus-visible{outline:2px solid var(--el-color-primary);outline-offset:2px}
+.el-button:not(.el-button--primary):not(.el-button--danger):not(.el-button--success):not(.el-button--warning):not(.is-text):not(.is-link){background:var(--el-bg-color);border-color:var(--el-border-color);color:var(--el-text-color-primary)}
+.el-input__wrapper,.el-select__wrapper{min-height:40px;box-sizing:border-box}.el-form-item__label{font-size:14px;line-height:1.5}.el-descriptions__label{color:var(--el-text-color-secondary)}.el-descriptions__content{color:var(--el-text-color-primary);line-height:1.6}
+.el-dialog__footer,.el-message-box__btns{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap}.el-dialog__footer .el-button+.el-button,.el-message-box__btns .el-button+.el-button{margin-left:0}
+@media(max-width:760px){.el-button:not(.is-link){min-height:48px}.el-input__wrapper,.el-select__wrapper{min-height:48px}}
 </style>

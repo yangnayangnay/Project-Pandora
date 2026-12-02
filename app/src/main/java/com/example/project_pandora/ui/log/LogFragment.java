@@ -47,7 +47,11 @@ public class LogFragment extends Fragment {
     private long currentUserId = -1L;
     private com.google.android.material.button.MaterialButton filterToggle;
     private androidx.appcompat.app.AlertDialog filterDatePicker;
-    private int activeFilters;
+    private int activeFilters;private long queryGeneration;private boolean settingFilters;
+    private Bundle readingState;private android.os.Parcelable logPosition;
+    private final android.os.Handler searchHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable searchTask=()->{if(binding!=null)applyFilters();};
+
 
     @Nullable
     @Override
@@ -73,6 +77,8 @@ public class LogFragment extends Fragment {
             filtersExpanded = savedInstanceState.getBoolean(STATE_FILTERS_EXPANDED, false);
         }
 
+        if(savedInstanceState!=null)readingState=savedInstanceState;
+        if(readingState!=null){binding.editStartDate.setText(readingState.getString("log_start",""));binding.editEndDate.setText(readingState.getString("log_end",""));binding.editKeyword.setText(readingState.getString("log_keyword",""));filtersExpanded=readingState.getBoolean(STATE_FILTERS_EXPANDED);logPosition=readingState.getParcelable("log_position");}
         setupAdapters();
         setupSearch();
         setupFilterToggle();
@@ -117,15 +123,16 @@ public class LogFragment extends Fragment {
     private void setupSearch() {
         binding.editStartDate.setOnClickListener(v -> pickFilterDate(binding.editStartDate));
         binding.editEndDate.setOnClickListener(v -> pickFilterDate(binding.editEndDate));
-        binding.btnSearch.setOnClickListener(v -> applyFilters());
+        binding.editKeyword.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){if(settingFilters)return;logPosition=null;queryGeneration++;logLoad.set(null);searchHandler.removeCallbacks(searchTask);searchHandler.postDelayed(searchTask,350);}public void afterTextChanged(android.text.Editable e){}});
+        binding.editKeyword.setOnEditorActionListener((view,action,event)->{if(action==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH){applyFilters();return true;}return false;});
         binding.btnResetFilters.setOnClickListener(v -> {
-            clearSearchInputs();
+            settingFilters=true;clearSearchInputs();settingFilters=false;logPosition=null;
             binding.chipFilterToday.setChecked(false); binding.chipFilterWeek.setChecked(false); binding.chipFilterAll.setChecked(true);
             applyFilters();
         });
         binding.chipFilterToday.setOnClickListener(v -> setDateRange(0));
         binding.chipFilterWeek.setOnClickListener(v -> setDateRange(6));
-        binding.chipFilterAll.setOnClickListener(v -> { binding.editStartDate.setText(""); binding.editEndDate.setText(""); applyFilters(); });
+        binding.chipFilterAll.setOnClickListener(v -> { logPosition=null;binding.editStartDate.setText(""); binding.editEndDate.setText(""); applyFilters(); });
     }
 
     private void setupFilterToggle() {
@@ -149,10 +156,7 @@ public class LogFragment extends Fragment {
     private void updateFilterVisibility() {
         binding.cardLogFilters.setVisibility(filtersExpanded ? View.VISIBLE : View.GONE);
         if (filterToggle != null) {
-            filterToggle.setText(activeFilters == 0 ? getString(R.string.log_filter_action) : getString(R.string.log_filter_action_count,activeFilters));
-            filterToggle.setIconResource(filtersExpanded ? R.drawable.ic_triangle_up : R.drawable.ic_triangle_down);
-            filterToggle.setIconTint(filterToggle.getTextColors());
-            filterToggle.setContentDescription(getString(filtersExpanded ? R.string.log_filter_collapse : R.string.log_filter_expand));
+            com.example.project_pandora.ui.widget.FilterActions.bind(filterToggle,filtersExpanded,activeFilters);
         }
     }
 
@@ -161,20 +165,23 @@ public class LogFragment extends Fragment {
         try { if (!field.getText().toString().isEmpty()) now.setTime(new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(field.getText().toString())); } catch (Exception ignored) { }
         filterDatePicker = com.example.project_pandora.ui.widget.QuickDatePickerDialog.create(requireContext(), now, chosen -> {
             field.setText(String.format(Locale.ROOT, "%04d-%02d-%02d", chosen.get(Calendar.YEAR), chosen.get(Calendar.MONTH) + 1, chosen.get(Calendar.DATE)));
-            binding.chipFilterToday.setChecked(false); binding.chipFilterWeek.setChecked(false); binding.chipFilterAll.setChecked(false);
+            binding.chipFilterToday.setChecked(false); binding.chipFilterWeek.setChecked(false); binding.chipFilterAll.setChecked(false);logPosition=null;applyFilters();
         });
-        filterDatePicker.setButton(android.content.DialogInterface.BUTTON_NEUTRAL, "清除日期", (dialog, which) -> field.setText(""));
+        filterDatePicker.setButton(android.content.DialogInterface.BUTTON_NEUTRAL, "清除日期", (dialog, which) -> {field.setText("");logPosition=null;applyFilters();});
         filterDatePicker.show();
     }
 
     private void setDateRange(int days) {
+        logPosition=null;
         binding.editStartDate.setText(com.example.project_pandora.core.util.LogDateWindow.daysAgo(days));
         binding.editEndDate.setText(com.example.project_pandora.core.util.LogDateWindow.daysAgo(0));
         applyFilters();
     }
 
     private void applyFilters() {
-        if (binding == null) return;
+        searchHandler.removeCallbacks(searchTask);if (binding == null) return;
+        // Invalidate the previous request even when the new date range is invalid.
+        queryGeneration++;logLoad.set(null);
         String start = binding.editStartDate.getText().toString().trim();
         String end = binding.editEndDate.getText().toString().trim();
         String keyword = binding.editKeyword.getText().toString().trim();
@@ -230,7 +237,7 @@ public class LogFragment extends Fragment {
     }
 
     private void loadMyLogs(String startDate, String endDate, String keyword) {
-        binding.buttonRetryLog.setVisibility(View.GONE);
+        final long generation=++queryGeneration;binding.textLogResultCount.setText("");binding.buttonRetryLog.setVisibility(View.GONE);
         binding.textEmpty.setVisibility(View.GONE);
         binding.swipeRefresh.setRefreshing(true);
         boolean isUnsearched = startDate == null && endDate == null && keyword == null;
@@ -239,15 +246,15 @@ public class LogFragment extends Fragment {
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(
                         logs -> {
-                            if (binding == null) return;
+                            if (binding == null||generation!=queryGeneration) return;
                             binding.swipeRefresh.setRefreshing(false);
                             List<Map<String, Object>> displayLogs = truncateByCountLimit(logs, isUnsearched);
-                            logAdapter.setLogs(displayLogs);
+                            logAdapter.setLogs(displayLogs);binding.textLogResultCount.setText(getString(R.string.ui_record_count,displayLogs.size()));if(logPosition!=null){binding.recyclerLogs.getLayoutManager().onRestoreInstanceState(logPosition);logPosition=null;}
                             binding.textEmpty.setVisibility(displayLogs.isEmpty() ? View.VISIBLE : View.GONE);
                             binding.textEmpty.setText(isUnsearched ? "暂无日志，点击右下角新增" : "没有符合筛选条件的日志，可调整或重置筛选");
                         },
                         error -> {
-                            if (binding == null) return;
+                            if (binding == null||generation!=queryGeneration) return;
                             binding.swipeRefresh.setRefreshing(false);
                             binding.textEmpty.setText(logAdapter.getItemCount() == 0 ? "日志加载失败，请稍后重试" : "刷新失败，已保留原有日志");
                             binding.textEmpty.setVisibility(logAdapter.getItemCount() == 0 ? View.VISIBLE : View.GONE);
@@ -305,14 +312,16 @@ public class LogFragment extends Fragment {
         applyFilters();
     }
 
-    @Override public void onSaveInstanceState(@NonNull Bundle state) {
+    private void remember(){if(binding==null)return;readingState=new Bundle();readingState.putBoolean(STATE_FILTERS_EXPANDED,filtersExpanded);readingState.putString("log_start",binding.editStartDate.getText().toString());readingState.putString("log_end",binding.editEndDate.getText().toString());readingState.putString("log_keyword",binding.editKeyword.getText().toString());logPosition=binding.recyclerLogs.getLayoutManager().onSaveInstanceState();readingState.putParcelable("log_position",logPosition);}
+    @Override public void onPause(){remember();searchHandler.removeCallbacks(searchTask);super.onPause();}
+    @Override public void onSaveInstanceState(@NonNull Bundle state) {remember();if(readingState!=null)state.putAll(readingState);
         state.putBoolean(STATE_FILTERS_EXPANDED, filtersExpanded);
         super.onSaveInstanceState(state);
     }
 
     @Override
     public void onDestroyView() {
-        if (filterDatePicker != null) filterDatePicker.dismiss();
+        remember();queryGeneration++;searchHandler.removeCallbacksAndMessages(null);if (filterDatePicker != null) filterDatePicker.dismiss();
         super.onDestroyView();
         disposables.clear();
         logLoad.set(null);

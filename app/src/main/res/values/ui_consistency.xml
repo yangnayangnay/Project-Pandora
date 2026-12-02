@@ -1,0 +1,13 @@
+<resources>
+    <dimen name="ui_page_margin">16dp</dimen><dimen name="ui_card_padding">16dp</dimen><dimen name="ui_control_gap">12dp</dimen>
+    <string name="ui_open_record">%1$s，查看详情</string>
+    <string name="ui_record_count">共%1$d条 · 当前可见范围</string>
+    <string name="ui_log_search">搜索日志内容</string>
+    <string name="ui_log_scope">我的日志</string>
+    <string name="ui_filter_date_invalid">开始日期不能晚于结束日期</string>
+    <string name="ui_field_value">%1$s：%2$s</string>
+    <string name="ui_read_only">只读资料</string>
+    <style name="TextAppearance.Pandora.RecordTitle" parent="TextAppearance.Pandora.Label"><item name="android:textSize">16sp</item><item name="android:textStyle">bold</item><item name="android:textColor">@color/color_text_primary</item></style>
+    <style name="TextAppearance.Pandora.RecordMeta" parent="TextAppearance.Pandora.BodySmall"><item name="android:textSize">14sp</item><item name="android:textColor">@color/color_text_secondary</item></style>
+    <style name="TextAppearance.Pandora.Section" parent="TextAppearance.Pandora.RecordTitle" />
+</resources>

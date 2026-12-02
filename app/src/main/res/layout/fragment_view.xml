@@ -17,23 +17,25 @@
             android:layout_height="match_parent"
             android:orientation="vertical">
 
-            <LinearLayout
+            <com.example.project_pandora.ui.widget.CompanyCalendarHeader
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
                 android:orientation="horizontal"
                 android:gravity="center_vertical">
 
             <com.google.android.material.tabs.TabLayout
                 android:id="@+id/tabLayout"
-                android:layout_width="0dp"
-                android:layout_weight="1"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_schedule_tabs"
-                android:layout_marginHorizontal="12dp"
-                android:layout_marginVertical="8dp"
                 android:minHeight="48dp"
                 android:contentDescription="@string/a11y_tab_view_mode"
                 app:tabMode="fixed"
+                app:tabMinWidth="48dp"
+                app:tabPaddingStart="8dp"
+                app:tabPaddingEnd="8dp"
                 app:tabGravity="fill"
                 app:tabIndicator="@drawable/bg_schedule_tab_selected"
                 app:tabIndicatorHeight="36dp"
@@ -42,36 +44,33 @@
                 app:tabIndicatorColor="@color/color_schedule_tab_selected_background"
                 app:tabSelectedTextColor="@color/color_schedule_tab_selected_text" />
 
+                <com.example.project_pandora.ui.widget.SpacedActionRow
+                    android:layout_width="wrap_content" android:layout_height="wrap_content">
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnCompanyDirectory"
-                    style="@style/Widget.Pandora.Button.Outlined"
+                    style="@style/Widget.Pandora.Button.Action"
                     android:layout_width="wrap_content"
-                    android:layout_height="48dp"
-                    android:layout_marginEnd="8dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:singleLine="true"
                     android:minWidth="0dp"
                     android:paddingHorizontal="12dp"
                     android:text="@string/crm_title"
-                    app:backgroundTint="@color/color_accent"
-                    app:strokeColor="@color/color_accent"
-                    app:strokeWidth="1dp"
-                    android:textColor="@color/color_on_accent"
                     android:contentDescription="@string/crm_title" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnTaskDetails"
-                    style="@style/Widget.Pandora.Button.Outlined"
+                    style="@style/Widget.Pandora.Button.Action"
                     android:layout_width="wrap_content"
-                    android:layout_height="48dp"
-                    android:layout_marginEnd="8dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:singleLine="true"
                     android:minWidth="0dp"
                     android:paddingHorizontal="12dp"
                     android:text="任务明细"
-                    app:backgroundTint="@color/color_accent"
-                    app:strokeColor="@color/color_accent"
-                    app:strokeWidth="1dp"
-                    android:textColor="@color/color_on_accent"
                     android:contentDescription="查看全部相关任务及筛选" />
-            </LinearLayout>
+                </com.example.project_pandora.ui.widget.SpacedActionRow>
+            </com.example.project_pandora.ui.widget.CompanyCalendarHeader>
 
             <FrameLayout
                 android:layout_width="match_parent"
@@ -97,10 +96,10 @@
                             android:layout_height="match_parent"
                             android:orientation="vertical">
 
-                            <LinearLayout
+                            <com.example.project_pandora.ui.widget.CalendarDateHeader
                                 android:id="@+id/layoutMonthNav"
                                 android:layout_width="match_parent"
-                                android:layout_height="56dp"
+                                android:layout_height="wrap_content"
                                 android:orientation="horizontal"
                                 android:gravity="center_vertical"
                                 android:paddingHorizontal="12dp">
@@ -121,7 +120,7 @@
                                     android:id="@+id/textMonthLabel"
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
-                                    android:layout_weight="1"
+
                                     android:minHeight="48dp"
                                     android:gravity="start|center_vertical"
                                     android:textSize="@dimen/calendar_date_text_size"
@@ -145,19 +144,12 @@
                                     android:textSize="24sp"
                                     android:contentDescription="下个月" />
 
-                                <com.google.android.material.button.MaterialButton
-                                    android:id="@+id/btnResetZoom"
-                                    style="@style/Widget.Pandora.Button.Outlined"
-                                    android:layout_width="48dp"
-                                    android:layout_height="48dp"
-                                    android:minWidth="0dp"
-                                    android:minHeight="0dp"
-                                    android:paddingHorizontal="0dp"
-                                    android:text="今天"
-                                    android:textSize="14sp"
-                                    android:contentDescription="回到今天" app:backgroundTint="@color/color_surface_soft" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/btnResetZoom"
+                    style="@style/Widget.Pandora.Button.CalendarToday"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/calendar_today" android:contentDescription="@string/calendar_return_today" />
 
-                            </LinearLayout>
+                            </com.example.project_pandora.ui.widget.CalendarDateHeader>
 
                             <androidx.core.widget.NestedScrollView
                                 android:id="@+id/scrollMonthCalendar"

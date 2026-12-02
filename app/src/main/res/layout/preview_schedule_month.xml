@@ -20,10 +20,10 @@
             android:layout_height="match_parent"
             android:orientation="vertical">
 
-            <LinearLayout
+            <com.example.project_pandora.ui.widget.CalendarDateHeader
                 android:id="@+id/layoutMonthNav"
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
+                android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
                 android:paddingHorizontal="12dp">
@@ -44,7 +44,7 @@
                     android:id="@+id/textMonthLabel"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
+
                     android:gravity="start|center_vertical"
                     android:textSize="24sp"
                     android:textStyle="bold"
@@ -63,19 +63,12 @@
                     android:textSize="24sp"
                     android:contentDescription="下个月" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnResetZoom"
-                    style="@style/Widget.Pandora.Button.Text"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:minWidth="0dp"
-                    android:minHeight="0dp"
-                    android:paddingHorizontal="0dp"
-                    android:text="今天"
-                    android:textSize="14sp"
-                    android:contentDescription="回到今天" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnResetZoom"
+                    style="@style/Widget.Pandora.Button.CalendarToday"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/calendar_today" android:contentDescription="@string/calendar_return_today" />
 
-            </LinearLayout>
+            </com.example.project_pandora.ui.widget.CalendarDateHeader>
 
             <com.example.project_pandora.ui.widget.PhoneMonthView
                 android:id="@+id/calendarView"

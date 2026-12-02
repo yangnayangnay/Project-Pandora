@@ -89,19 +89,21 @@
                         <com.google.android.material.button.MaterialButton android:id="@+id/btnExpandAgenda" style="@style/Widget.Pandora.Button.Brown"
                             android:layout_width="wrap_content" android:layout_height="48dp" android:text="展开日历" />
                     </LinearLayout>
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+                    <com.example.project_pandora.ui.widget.CalendarDateHeader android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
                         <com.google.android.material.button.MaterialButton android:id="@+id/btnPreviousDailyMonth" style="@style/Widget.Pandora.Button.Text"
                             android:layout_width="48dp" android:layout_height="48dp" android:minWidth="0dp" android:paddingHorizontal="0dp"
                             android:text="‹" android:textSize="24sp" android:contentDescription="上个月" />
-                        <TextView android:id="@+id/textDailyMonth" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
+                        <TextView android:id="@+id/textDailyMonth" android:layout_width="0dp" android:layout_height="48dp"
                             android:gravity="center_vertical" android:textSize="@dimen/calendar_date_text_size" android:textStyle="bold" android:textColor="@color/color_text_primary"
                             android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true" android:contentDescription="选择每日事项日期" />
                         <com.google.android.material.button.MaterialButton android:id="@+id/btnNextDailyMonth" style="@style/Widget.Pandora.Button.Text"
                             android:layout_width="48dp" android:layout_height="48dp" android:minWidth="0dp" android:paddingHorizontal="0dp"
                             android:text="›" android:textSize="24sp" android:contentDescription="下个月" />
-                        <com.google.android.material.button.MaterialButton android:id="@+id/btnDailyToday" style="@style/Widget.Pandora.Button.Outlined"
-                            android:layout_width="48dp" android:layout_height="48dp" android:minWidth="0dp" android:paddingHorizontal="0dp" android:text="今天" />
-                    </LinearLayout>
+                        <com.google.android.material.button.MaterialButton android:id="@+id/btnDailyToday"
+                    style="@style/Widget.Pandora.Button.CalendarToday"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/calendar_today" android:contentDescription="@string/calendar_return_today" />
+                    </com.example.project_pandora.ui.widget.CalendarDateHeader>
                     <com.example.project_pandora.ui.home.DailyItemsMonthView android:id="@+id/dailyCalendar"
                         android:layout_width="match_parent" android:layout_height="wrap_content" />
                     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">

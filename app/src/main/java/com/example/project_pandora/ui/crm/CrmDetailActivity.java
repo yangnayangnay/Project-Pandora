@@ -19,11 +19,11 @@ public class CrmDetailActivity extends CrmScreen {
     @Override protected void onCreate(Bundle state){super.onCreate(state);kind=getIntent().getStringExtra("kind");id=getIntent().getLongExtra("id",0);if(state!=null&&state.containsKey("download"))downloadFile=CrmData.map(new Gson().fromJson(state.getString("download"),Map.class));toolbar.setTitle(R.string.crm_title);
         body.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this,R.color.color_surface));
         toolbar.inflateMenu(R.menu.menu_crm_reload);toolbar.setOnMenuItemClickListener(item->{if(item.getItemId()==R.id.action_crm_reload){load();return true;}return false;});
-        var actions=new com.example.project_pandora.ui.widget.SpacedActionRow(this);actions.setPadding(0,dp(8),0,dp(4));editAction=button(R.string.crm_edit,()->edit(kind,data));editAction.setVisibility(android.view.View.GONE);actions.addView(editAction);controls.addView(actions,new android.widget.LinearLayout.LayoutParams(-1,-2));
+        var actions=new com.example.project_pandora.ui.widget.SpacedActionRow(this);actions.setPadding(0,dp(8),0,dp(4));editAction=secondary(R.string.crm_edit,()->edit(kind,data));editAction.setVisibility(android.view.View.GONE);actions.addView(editAction);controls.addView(actions,new android.widget.LinearLayout.LayoutParams(-1,-2));
     }
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);if(downloadFile!=null)state.putString("download",new Gson().toJson(downloadFile));}
     @Override protected void onResume(){super.onResume();load();}
-    private void load(){body.removeAllViews();editAction.setVisibility(android.view.View.GONE);call(io.reactivex.rxjava3.core.Observable.zip(api.get("crm/"+kind+"/"+id),api.get("crm/meta"),(record,meta)->{if(!record.isSuccess())return record;if(!meta.isSuccess())return meta;var detail=CrmData.map(record.getData());detail.put("_catalog",CrmData.map(meta.getData()).get("business_type_catalog"));record.setData(detail);return record;}),raw->{data=CrmData.map(raw);render();},error->data.clear());}
+    private void load(){body.removeAllViews();editAction.setVisibility(android.view.View.GONE);call(io.reactivex.rxjava3.core.Observable.zip(api.get("crm/"+kind+"/"+id),api.get("crm/meta"),(record,meta)->{if(!record.isSuccess())return record;if(!meta.isSuccess())return meta;var detail=CrmData.map(record.getData());detail.put("_catalog",CrmData.map(meta.getData()).get("business_type_catalog"));record.setData(detail);return record;}),raw->{data=CrmData.map(raw);render();restoreReadingPosition();},error->data.clear());}
     private void edit(String formKind,Map<String,Object> record){Intent intent=new Intent(this,CrmEditActivity.class).putExtra("kind",formKind).putExtra("record",new Gson().toJson(record)).putExtra("parent_id",id).putExtra("context",new Gson().toJson(data));startActivity(intent);}
     private void render(){body.removeAllViews();toolbar.setTitle(CrmData.name(data).isEmpty()?getString(R.string.crm_title):CrmData.name(data));section(R.string.crm_basic_info);if(!kind.equals("employees"))text(getString(R.string.crm_count_id,id),false);
         editAction.setVisibility(CrmData.yes(data.get("can_edit"))?android.view.View.VISIBLE:android.view.View.GONE);
@@ -55,15 +55,16 @@ public class CrmDetailActivity extends CrmScreen {
         boolean membership=key.equals("memberships")||key.equals("entitlements");
         if(add&&!key.equals("entitlements"))sectionAction(label,membership?R.string.crm_modify:R.string.crm_add,()->edit(membership?"customerMemberships":key,Map.of()));else section(label);
         var rows=CrmData.rows(data.get(key));if(rows.isEmpty()){text(getString(R.string.crm_empty),false);return;}
-        for(var row:rows){StringBuilder details=new StringBuilder();for(String field:List.of("system_name","phone","email","title","starts_on","ends_on","description","occurred_on","status","quantity","notes")){
+        for(var row:rows){var fields=new LinkedHashMap<String,String>();for(String field:List.of("system_name","phone","email","title","starts_on","ends_on","description","occurred_on","status","quantity","notes")){
             String value=CrmData.text(row.get(field));if(value.isEmpty())continue;int resource=CrmData.label(value);
             int fieldLabel=field.equals("system_name")?R.string.crm_system:field.equals("starts_on")?R.string.crm_effective_date:field.equals("ends_on")?R.string.crm_expiry_date:field.equals("occurred_on")?R.string.crm_date:field.equals("phone")?R.string.crm_phone:field.equals("email")?R.string.crm_email:field.equals("title")?R.string.crm_contact_title:field.equals("status")?R.string.crm_status_label:field.equals("quantity")?R.string.crm_quantity:R.string.crm_notes;
-            if(details.length()>0)details.append("\n");details.append(getString(fieldLabel)).append("：").append(resource==0?value:getString(resource));
+            fields.put(getString(fieldLabel),resource==0?value:getString(resource));
         }
-        if(key.equals("entitlements"))for(var qualification:CrmData.rows(data.get("memberships")))if(CrmData.id(qualification.get("id"))==CrmData.id(row.get("membership_id")))details.insert(0,getString(R.string.crm_membership)+"："+CrmData.name(qualification)+"\n");
-        var card=CrmRecordCards.add(this,body,CrmData.name(row)+(details.length()==0?"":"\n"+details),()->{if(key.equals("services"))open("services",CrmData.id(row.get("id")));});card.setClickable(key.equals("services"));card.setFocusable(key.equals("services"));
+        if(key.equals("entitlements"))for(var qualification:CrmData.rows(data.get("memberships")))if(CrmData.id(qualification.get("id"))==CrmData.id(row.get("membership_id")))fields.put(getString(R.string.crm_membership),CrmData.name(qualification));
+        CrmRecordCards.fields(this,body,CrmData.name(row),fields,key.equals("services")?()->open("services",CrmData.id(row.get("id"))):null);
         }
     }
+
     private void upload(Uri uri){uploading=true;status.setText(R.string.crm_loading);
         requests.add(io.reactivex.rxjava3.core.Observable.fromCallable(()->{
             byte[] bytes;try(var input=getContentResolver().openInputStream(uri);var output=new java.io.ByteArrayOutputStream()){

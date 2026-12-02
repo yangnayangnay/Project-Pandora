@@ -1,0 +1,4 @@
+<com.google.android.material.button.MaterialButton xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Widget.Pandora.Button.CalendarToday"
+    android:layout_width="wrap_content" android:layout_height="wrap_content"
+    android:text="@string/calendar_today" android:contentDescription="@string/calendar_return_today" />

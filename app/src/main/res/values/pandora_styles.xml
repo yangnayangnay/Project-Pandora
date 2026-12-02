@@ -49,6 +49,8 @@
         <item name="android:textAppearance">@style/TextAppearance.Pandora.Label</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:stateListAnimator">@animator/pandora_button_press</item>
+        <item name="android:minWidth">0dp</item><item name="android:paddingStart">12dp</item><item name="android:paddingEnd">12dp</item>
+        <item name="android:maxLines">3</item><item name="android:singleLine">false</item>
     </style>
     <style name="Widget.Pandora.Button.Action" parent="Widget.Pandora.Button.Brown">
         <item name="android:minWidth">0dp</item>
@@ -59,11 +61,13 @@
         <item name="android:paddingEnd">12dp</item>
     </style>
     <style name="Widget.Pandora.Button.Text" parent="Widget.Material3.Button.TextButton">
-        <item name="cornerRadius">12dp</item>
+        <item name="cornerRadius">14dp</item>
         <item name="android:minHeight">48dp</item>
         <item name="android:textAppearance">@style/TextAppearance.Pandora.Label</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:stateListAnimator">@animator/pandora_button_press</item>
+        <item name="android:minWidth">0dp</item><item name="android:paddingStart">12dp</item><item name="android:paddingEnd">12dp</item>
+        <item name="android:textColor">@color/color_accent</item>
     </style>
     <style name="Widget.Pandora.Button.Brown" parent="Widget.Pandora.Button">
         <item name="backgroundTint">@color/pandora_brown_action_fill</item>

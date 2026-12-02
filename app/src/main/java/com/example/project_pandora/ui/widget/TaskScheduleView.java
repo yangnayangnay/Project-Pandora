@@ -103,21 +103,22 @@ public class TaskScheduleView extends PeriodSwipeLayout {
     }
 
     private void build() {
-        LinearLayout nav = new LinearLayout(getContext()); nav.setGravity(Gravity.CENTER_VERTICAL);
+        CalendarDateHeader nav = new CalendarDateHeader(getContext());
         nav.setPadding(dp(12), dp(4), dp(12), dp(4));
         month = label("", 22); month.setTypeface(null, Typeface.BOLD);
         month.setClickable(true); month.setFocusable(true);
         month.setContentDescription("选择日期");
         month.setOnClickListener(v -> { if (datePickerListener != null) datePickerListener.run(); });
-        nav.addView(month, new LayoutParams(0, dp(56), 1));
+        month.setMinimumHeight(dp(48));
+        nav.addView(month, new android.view.ViewGroup.LayoutParams(0, LayoutParams.WRAP_CONTENT));
         TextView previous = action("‹", "上一" + (dayMode ? "天" : "周"));
-        TextView today = action("今天", "回到今天"); today.setTextSize(14); today.setBackgroundResource(R.drawable.bg_interactive_action);
+        TextView today = (TextView) android.view.LayoutInflater.from(getContext()).inflate(R.layout.view_calendar_today_button, nav, false);
         TextView next = action("›", "下一" + (dayMode ? "天" : "周"));
         previous.setOnClickListener(v -> shift(dayMode ? -1 : -7));
         next.setOnClickListener(v -> shift(dayMode ? 1 : 7));
         today.setOnClickListener(v -> { selected = midnight(Calendar.getInstance()); initialScroll = true; render(); notifyDate(); });
         nav.addView(previous, new LayoutParams(dp(48), dp(48)));
-        nav.addView(today, new LayoutParams(dp(48), dp(48)));
+        nav.addView(today, new android.view.ViewGroup.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
         nav.addView(next, new LayoutParams(dp(48), dp(48))); addView(nav);
         dates = new WeekDateStrip(getContext());
         dates.setOnDateSelected(date -> { selected = midnight(date); initialScroll = true; render(); notifyDate(); });

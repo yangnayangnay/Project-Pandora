@@ -33,13 +33,21 @@
                 android:id="@+id/logActionRow" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginHorizontal="16dp" android:layout_marginTop="8dp" android:layout_marginBottom="4dp">
                 <com.google.android.material.button.MaterialButton android:id="@+id/btnLogFilters"
-                    style="@style/Widget.Pandora.Button.Action" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/log_filter_action" />
+                    style="@style/Widget.Pandora.Button.Outlined" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/log_filter_action" android:textColor="@color/color_text_primary"
+                    app:backgroundTint="@color/color_surface" />
                 <com.google.android.material.button.MaterialButton android:id="@+id/btnCompanyDirectory"
                     style="@style/Widget.Pandora.Button.Action" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="@string/crm_directory" android:contentDescription="@string/crm_directory_a11y" />
             </com.example.project_pandora.ui.widget.SpacedActionRow>
 
+            <com.google.android.material.textfield.TextInputLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp" android:layout_marginTop="8dp" android:hint="@string/ui_log_search" app:endIconMode="clear_text">
+                <com.google.android.material.textfield.TextInputEditText android:id="@+id/editKeyword" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:minHeight="48dp" android:singleLine="true" android:imeOptions="actionSearch" android:inputType="text" />
+            </com.google.android.material.textfield.TextInputLayout>
+            <TextView android:id="@+id/textLogResultCount" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="16dp" android:paddingTop="8dp"
+                android:textAppearance="@style/TextAppearance.Pandora.RecordMeta" android:accessibilityLiveRegion="polite" />
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardLogFilters"
                 android:layout_width="match_parent"
@@ -156,53 +164,6 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
-                        android:labelFor="@id/editKeyword"
-                        android:text="关键词"
-                        android:textColor="@color/color_text_secondary"
-                        android:textSize="14sp" />
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <EditText
-                            android:id="@+id/editKeyword"
-                            android:layout_width="0dp"
-                            android:layout_height="52dp"
-                            android:layout_weight="1"
-                            android:background="@drawable/bg_task_filter_control"
-                            android:backgroundTint="@null"
-                            android:hint="搜索内容关键字"
-                            android:inputType="text"
-                            android:maxLines="1"
-                            android:minHeight="48dp"
-                            android:paddingStart="12dp"
-                            android:paddingEnd="12dp"
-                            android:textColor="@color/color_text_primary"
-                            android:textColorHint="@color/color_text_secondary"
-                            android:textSize="14sp"
-                            tools:text="登录模块" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnSearch"
-                            android:layout_width="wrap_content"
-                            android:layout_height="52dp"
-                            android:layout_marginStart="8dp"
-                            android:minHeight="48dp"
-                            android:minWidth="72dp"
-                            android:text="搜索"
-                            android:textSize="14sp"
-                            android:textColor="@color/color_on_accent" />
-
-                    </LinearLayout>
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
                         android:text="快捷筛选"
                         android:textColor="@color/color_text_secondary"
                         android:textSize="14sp" />
@@ -212,7 +173,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         app:chipSpacingHorizontal="8dp"
-                        app:singleLine="true"
+                        app:singleLine="false"
                         app:singleSelection="true">
 
                         <com.google.android.material.chip.Chip

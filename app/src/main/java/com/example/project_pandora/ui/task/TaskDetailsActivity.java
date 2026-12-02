@@ -76,7 +76,7 @@ public final class TaskDetailsActivity extends PandoraActivity {
         filterButton.setIconResource(R.drawable.ic_triangle_down); filterButton.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_END);
         filterButton.setIconSize(dp(16)); filterButton.setIconPadding(dp(4));
         filterButton.setIconTint(filterButton.getTextColors());
-        searchRow.addView(filterButton, new LinearLayout.LayoutParams(dp(104), dp(48))); body.addView(searchRow);
+        searchRow.addView(filterButton, new LinearLayout.LayoutParams(-2, -2)); body.addView(searchRow);
         searchRow.setVisibility(tableOnly ? View.GONE : View.VISIBLE);
         filterPanel = vertical(); filterPanel.setBackgroundResource(R.drawable.bg_task_filter_panel);
         LinearLayout form = filterPanel; form.setPadding(dp(8), dp(6), dp(8), dp(6));
@@ -92,7 +92,7 @@ public final class TaskDetailsActivity extends PandoraActivity {
         assignee.setContentDescription("按部门和团队选择负责人"); row.addView(assignee, filterControlParams());
         tag = filterControl("全部标签", "标签", v -> showTagChoices()); row.addView(tag, filterControlParams()); form.addView(row);
         row = horizontal(); from = filterControl("", "起始日期", v -> chooseDate(true)); to = filterControl("", "结束日期", v -> chooseDate(false)); row.addView(from, filterControlParams()); row.addView(to, filterControlParams()); form.addView(row); renderDates();
-        MaterialButton reset = button("重置筛选", v -> reset());
+        MaterialButton reset = com.example.project_pandora.ui.widget.ActionButtons.text(this,R.string.crm_reset);reset.setOnClickListener(v->reset());
         form.removeAllViews();
         MaterialButton[] controls = {scope, status, assignee, tag, from, to, reset};
         int columns = portrait ? 2 : (getResources().getConfiguration().fontScale > 1.3f ? 3 : 4);
@@ -188,9 +188,8 @@ public final class TaskDetailsActivity extends PandoraActivity {
                 + (TaskDetailsAdapter.totalWidth(this) > getResources().getDisplayMetrics().widthPixels ? " · 左右滑动查看" : ""));
         message.setText(tasks.isEmpty() ? "暂无相关任务" : "没有符合筛选条件的任务"); message.setVisibility(result.isEmpty() ? View.VISIBLE : View.GONE); table.setVisibility(result.isEmpty() ? View.GONE : View.VISIBLE);
         int filters = (query.scope == 0 ? 0 : 1) + (query.status.isEmpty() ? 0 : 1) + (query.assignee == null ? 0 : 1) + (query.tag == null ? 0 : 1) + (query.from.isEmpty() ? 0 : 1) + (query.to.isEmpty() ? 0 : 1);
-        filterButton.setText("筛选");
-        filterButton.setIconResource(expanded ? R.drawable.ic_triangle_up : R.drawable.ic_triangle_down);
-        filterButton.setIconTint(filterButton.getTextColors());
+        com.example.project_pandora.ui.widget.FilterActions.bind(filterButton,expanded,filters);
+
         List<String> labels = new ArrayList<>();
         if (query.scope != 0) labels.add(scopeLabel()); if (!query.status.isEmpty()) labels.add(statusLabel());
         if (query.assignee != null) labels.add(assigneeName); if (query.tag != null) labels.add(tag.getText().toString());
@@ -238,7 +237,7 @@ public final class TaskDetailsActivity extends PandoraActivity {
     private MaterialButton filterControl(String title, String description, View.OnClickListener listener) {
         MaterialButton control = button(title, listener); control.setContentDescription(description);
         control.setGravity(Gravity.CENTER_VERTICAL); control.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
-        control.setMaxLines(1); control.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        control.setMaxLines(3); control.setSingleLine(false);
         control.setPadding(dp(10), 0, dp(10), 0); return control;
     }
     private void showChoiceMenu(MaterialButton anchor, String[] labels, java.util.function.IntConsumer selected) {
@@ -289,28 +288,8 @@ public final class TaskDetailsActivity extends PandoraActivity {
     }
     private LinearLayout vertical() { LinearLayout v = new LinearLayout(this); v.setOrientation(LinearLayout.VERTICAL); return v; }
     private LinearLayout horizontal() { LinearLayout v = new LinearLayout(this); v.setGravity(Gravity.CENTER_VERTICAL); return v; }
-    private MaterialButton button(String title, View.OnClickListener listener) {
-        MaterialButton b = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        b.setText(title); b.setTextSize(14); b.setAllCaps(false); b.setOnClickListener(listener); b.setMinHeight(dp(48)); b.setCornerRadius(dp(14));
-        int[][] states = {new int[]{android.R.attr.state_pressed}, new int[]{android.R.attr.state_hovered}, new int[]{}};
-        int[] fills = {color(R.color.color_accent_soft), color(R.color.color_surface_soft), color(R.color.color_surface)};
-        b.setBackgroundTintList(new android.content.res.ColorStateList(states, fills));
-        b.setStrokeColor(android.content.res.ColorStateList.valueOf(color(R.color.color_divider))); b.setStrokeWidth(dp(1));
-        b.setRippleColor(android.content.res.ColorStateList.valueOf(color(R.color.color_accent_soft)));
-        b.setStateListAnimator(android.animation.AnimatorInflater.loadStateListAnimator(this, R.animator.pandora_button_press));
-        b.setElevation(dp(1));
-        return b;
-    }
-    private MaterialButton darkButton(String title, View.OnClickListener listener) {
-        MaterialButton b = button(title, listener);
-        int[][] states = {new int[]{android.R.attr.state_pressed}, new int[]{android.R.attr.state_hovered}, new int[]{}};
-        int[] fills = {color(R.color.color_accent_pressed), color(R.color.color_accent_hover), color(R.color.color_accent)};
-        b.setBackgroundTintList(new android.content.res.ColorStateList(states, fills));
-        b.setStrokeColor(new android.content.res.ColorStateList(states, fills));
-        b.setTextColor(color(R.color.color_on_accent));
-        b.setIconTint(b.getTextColors());
-        return b;
-    }
+    private MaterialButton button(String title,View.OnClickListener listener){MaterialButton button=com.example.project_pandora.ui.widget.ActionButtons.secondary(this,0);button.setText(title);button.setOnClickListener(listener);return button;}
+    private MaterialButton darkButton(String title,View.OnClickListener listener){return button(title,listener);}
 
     private static final class TagOption {
         final Long id, color; final String label;
@@ -318,7 +297,7 @@ public final class TaskDetailsActivity extends PandoraActivity {
         @Override public String toString() { return label; }
     }
     private LinearLayout.LayoutParams filterControlParams() {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(52), 1);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
         params.setMargins(dp(4), dp(4), dp(4), dp(4));
         return params;
     }

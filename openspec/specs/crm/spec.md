@@ -146,3 +146,57 @@ Existing identifiable memberships SHALL receive missing enabled entitlements ide
 #### Scenario: Unidentified legacy membership
 - **WHEN** no unique qualification matches both its system and name
 - **THEN** it is preserved and reported without guessing an association
+
+### Requirement: Readable company calendar view controls
+Company month/week/day controls SHALL explicitly display the complete Chinese labels “月视图”, “周视图” and “日视图” on one line at the existing font scale. Adjacent CRM and task-detail actions SHALL retain their labels and accessible touch targets. The header SHALL reflow actions below when space is insufficient. Labels SHALL NOT be removed, blank, ellipsized or reduced in font size to fit.
+#### Scenario: Narrow screen or enlarged font
+- **WHEN** the company header cannot fit its three view labels and two actions on one row
+- **THEN** complete labels stay visible on the first row and actions reflow below with at least 48dp touch targets, without clipping or overlap
+#### Scenario: Actual label and switching regression
+- **WHEN** company tabs are initialized or remeasured
+- **THEN** each rendered label equals its expected nonempty Chinese text, remains visible, and selecting it opens the corresponding month, week or day view
+#### Scenario: View switching after reflow
+- **WHEN** a user selects any view tab after header reflow
+- **THEN** the corresponding month, week or day view opens and the existing CRM and task-detail actions remain available
+
+### Requirement: Consistent action and record presentation
+Mobile and administrator interfaces SHALL use reusable primary, secondary and text action styles and consistent record typography and spacing. Clickable records SHALL show a navigation affordance and interaction feedback; read-only records SHALL NOT expose empty click handlers, navigation arrows or button semantics.
+#### Scenario: Read-only membership alongside service links
+- **WHEN** customer details show memberships, included entitlements and actual service records
+- **THEN** all remain directly visible, memberships and entitlements are static records, and authorized service links retain their arrow, feedback and destination
+
+### Requirement: Complete Chinese CRM navigation
+Visible controls and state labels SHALL use Chinese. CRM tabs SHALL avoid unnecessary horizontal scrolling when labels fit; narrow administrator layouts SHALL wrap labels without hiding tabs behind navigation arrows.
+#### Scenario: Complete section labels
+- **WHEN** CRM sections are shown at normal mobile text size or in a narrow administrator viewport
+- **THEN** mobile labels use compact spacing to fit where possible, and administrator labels wrap with all sections still directly accessible in Chinese
+
+### Requirement: Persistent automatic search and reusable filter controls
+CRM, log and task search SHALL remain accessible with collapsed filters. Filter toggles SHALL share triangle direction, active condition counts and state descriptions; reset SHALL use text emphasis. Text filtering SHALL update automatically, with debounce for remote requests, and selections SHALL update immediately. Returning from a related record SHALL preserve conditions and reading position; reset SHALL intentionally clear them.
+#### Scenario: Log input changes
+- **WHEN** a user types rapidly or changes the date range
+- **THEN** no separate search button is required and stale results cannot replace the latest matching query
+#### Scenario: Collapsed filters and return
+- **WHEN** a user collapses filters, opens a record and returns
+- **THEN** the search term, selected conditions and reading position remain available without changing the original authorized record scope
+
+### Requirement: Intrinsic single-line calendar date actions
+Mobile item, task and personnel-log calendars SHALL display “今天” completely on one line with intrinsic width and height and at least 48dp touch targets. Shared date headers SHALL reflow the date and actions when their measured text cannot fit, preserving font size, date navigation and today selection.
+#### Scenario: Font and padding changes
+- **WHEN** font scale grows or shared button padding changes
+- **THEN** “今天” grows to fit its actual text and padding without wrapping, clipping or ellipsis, and activating it selects the current date
+
+### Requirement: Explicit company and log action emphasis
+Company CRM/task-detail entry buttons and the log directory button SHALL reuse the existing brown filled action style. The log filter SHALL reuse the shared light-surface dark-text secondary style and triangle/count states, retaining theme adaptation and existing behavior.
+#### Scenario: Directory and filter together
+- **WHEN** a user opens the log page
+- **THEN** the directory uses brown fill with white text and the filter uses the same secondary surface and text colors as other filters, with consistent spacing
+
+### Requirement: Reserved width for company view navigation
+When company view tabs and entry actions share one row, the header SHALL reserve explicit positive width for the complete tab labels and bound the action container to its measured natural width. A wrap-content action container SHALL NOT consume tab space during final parent measurement. Repeated width changes SHALL preserve labels and switch between inline and stacked layouts without blank tabs.
+#### Scenario: Wide header with expanding actions
+- **WHEN** the measured labels and actions fit on one row but the action container would otherwise expand to all available width
+- **THEN** the tabs retain their reserved width and all three normal-size labels remain visible alongside the bounded actions
+#### Scenario: Whole-page repeated layout
+- **WHEN** the company page is measured at narrow, wide and narrow widths on the same view instance
+- **THEN** tab bounds stay positive inside the page, complete Chinese labels remain present, and both entry actions retain their original navigation

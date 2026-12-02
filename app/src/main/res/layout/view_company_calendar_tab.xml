@@ -1,0 +1,5 @@
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/companyCalendarTabLabel" android:layout_width="wrap_content" android:layout_height="wrap_content"
+    android:minHeight="48dp" android:gravity="center" android:singleLine="true" android:maxLines="1"
+    android:textAppearance="@style/TextAppearance.Pandora.Label"
+    android:textColor="@color/company_calendar_tab_text" android:importantForAccessibility="no" />

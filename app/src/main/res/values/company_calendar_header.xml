@@ -1,0 +1,5 @@
+<resources>
+    <string name="company_calendar_month">月视图</string>
+    <string name="company_calendar_week">周视图</string>
+    <string name="company_calendar_day">日视图</string>
+</resources>

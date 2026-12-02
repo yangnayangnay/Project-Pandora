@@ -13,7 +13,7 @@
         <el-form-item label="名称" prop="name" :rules="[{required:true,message:'请填写名称',trigger:'blur'}]"><el-input v-model="form.name" maxlength="120"/></el-form-item>
         <el-form-item label="说明"><el-input v-if="kind==='memberships'" v-model="form.notes" type="textarea" :rows="3" maxlength="1000"/><el-input v-else v-model="form.description" type="textarea" :rows="3" maxlength="1000"/></el-form-item>
         <el-form-item label="排序"><el-input-number v-model="form.sort_order" :min="0" :max="99999"/></el-form-item><el-form-item label="启用"><el-switch v-model="form.enabled" :active-value="1" :inactive-value="0"/></el-form-item>
-      </el-form><template #footer><el-button :disabled="saving" @click="editing=false">取消</el-button><el-button type="primary" :loading="saving" @click="save">保存</el-button></template>
+      </el-form><template #footer><el-button text :disabled="saving" @click="editing=false">取消</el-button><el-button type="primary" :loading="saving" @click="save">保存</el-button></template>
     </el-dialog>
   </el-dialog>
 </template>

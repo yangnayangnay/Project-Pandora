@@ -172,7 +172,9 @@ public class ViewFragment extends Fragment {
     }
 
     private void setupTabs() {
-        for (String name : new String[]{"月视图", "周视图", "日视图"}) binding.tabLayout.addTab(binding.tabLayout.newTab().setText(name));
+        for (int label : new int[]{R.string.company_calendar_month,R.string.company_calendar_week,R.string.company_calendar_day}) {
+            com.example.project_pandora.ui.widget.CompanyCalendarHeader.addModeTab(binding.tabLayout,label);
+        }
         binding.tabLayout.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
             @Override public void onTabSelected(TabLayout.Tab tab) { updateView(tab.getPosition()); }
             @Override public void onTabUnselected(TabLayout.Tab tab) {}
