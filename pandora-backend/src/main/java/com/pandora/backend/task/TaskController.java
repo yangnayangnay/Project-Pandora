@@ -52,7 +52,9 @@ public class TaskController {
     @Auditable(operationType = "TASK_CREATE", targetType = "TASK")
     public ResponseEntity<ApiResponse<Map<String, Object>>> createTask(@RequestBody Map<String, Object> taskRequest) {
         Map<String, Object> result = taskChanges.submit(getCurrentUserId(), "CREATE", null, taskRequest);
-        try { draftService.deleteDraft(getCurrentUserId(), "TASK"); } catch (Exception ignored) {}
+        if (!taskRequest.containsKey("customerId")) {
+            try { draftService.deleteDraft(getCurrentUserId(), "TASK"); } catch (Exception ignored) {}
+        }
         return ResponseEntity.ok(ApiResponse.success(result));
     }
 
@@ -327,16 +329,7 @@ public class TaskController {
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> assignees() {
         Long actor = getCurrentUserId();
         String role = jdbcTemplate.queryForObject("SELECT role FROM users WHERE id=? AND deleted=0", String.class, actor);
-        List<Long> visible;
-        if ("ADMIN".equals(role) || "FOUNDER".equals(role)) {
-            visible = jdbcTemplate.queryForList(
-                    "SELECT id FROM users WHERE deleted=0 AND approval_status='APPROVED' AND role<>'ADMIN'", Long.class);
-        } else if ("DEPT_HEAD".equals(role) || "TEAM_LEADER".equals(role)) {
-            LinkedHashSet<Long> ids = new LinkedHashSet<>(hierarchyService.getSubordinateIds(actor));
-            ids.add(actor); visible = new ArrayList<>(ids);
-        } else {
-            visible = List.of(actor);
-        }
+        List<Long> visible = TaskAssignmentScope.candidateIds(actor, role, jdbcTemplate, hierarchyService);
         if (visible.isEmpty()) return ResponseEntity.ok(ApiResponse.success(Collections.emptyList()));
         String placeholders = String.join(",", Collections.nCopies(visible.size(), "?"));
         return ResponseEntity.ok(ApiResponse.success(com.pandora.backend.user.OrganizationRules.normalize(jdbcTemplate.queryForList(

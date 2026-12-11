@@ -31,6 +31,15 @@ final class TaskFormState implements Serializable {
         return content instanceof Map && "CREATE".equals(((Map<?, ?>) content).get("editorMode"));
     }
 
+    static List<Long> recommendedAssignees(Collection<Long> orderedTeam, Collection<Long> candidates) {
+        var eligible = new java.util.HashSet<>(candidates);
+        var recommended = new ArrayList<Long>();
+        for (long person : orderedTeam) {
+            if (eligible.remove(person)) recommended.add(person);
+        }
+        return recommended;
+    }
+
     @Override public boolean equals(Object other) {
         if (!(other instanceof TaskFormState)) return false;
         TaskFormState value = (TaskFormState) other;

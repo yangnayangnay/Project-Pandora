@@ -11,22 +11,50 @@ import java.util.*;
 public final class SpacedActionRow extends ViewGroup {
     private int columns,cellWidth,rowHeight;
     private final List<View> visible=new ArrayList<>();
+    private final Map<TextView, String[]> labelVariants=new HashMap<>();
     public SpacedActionRow(Context context){super(context);}
     public SpacedActionRow(Context context,AttributeSet attrs){super(context,attrs);}
+    public void reserveLabels(TextView action,String... labels){
+        labelVariants.put(action,labels.clone());
+        requestLayout();
+    }
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
     @Override protected void onMeasure(int widthSpec,int heightSpec){
         visible.clear();int preferred=dp(88),gap=dp(12);
         for(int i=0;i<getChildCount();i++){
             View child=getChildAt(i);if(child.getVisibility()==GONE)continue;visible.add(child);
             int wanted=child.getMinimumWidth();
-            if(child instanceof TextView){TextView text=(TextView)child;float longest=0;for(String line:text.getText().toString().split("\n"))longest=Math.max(longest,text.getPaint().measureText(line));wanted=Math.max(wanted,(int)Math.ceil(longest)+text.getPaddingLeft()+text.getPaddingRight());}
+            if(child instanceof TextView){
+                TextView text=(TextView)child;
+                float longest=0;
+                String[] labels=labelVariants.get(text);
+                if(labels==null) labels=new String[]{text.getText().toString()};
+                for(String label:labels) for(String line:label.split("\n"))
+                    longest=Math.max(longest,text.getPaint().measureText(line));
+                wanted=Math.max(wanted,(int)Math.ceil(longest)+text.getPaddingLeft()+text.getPaddingRight());
+            }
             if(child instanceof MaterialButton){MaterialButton button=(MaterialButton)child;if(button.getIcon()!=null)wanted+=button.getIconSize()+button.getIconPadding();}
             preferred=Math.max(preferred,wanted);
         }
         int width=MeasureSpec.getSize(widthSpec);if(MeasureSpec.getMode(widthSpec)==MeasureSpec.UNSPECIFIED)width=preferred*visible.size()+Math.max(0,visible.size()-1)*gap+getPaddingLeft()+getPaddingRight();
         int available=Math.max(0,width-getPaddingLeft()-getPaddingRight());
         columns=ActionRowMetrics.columns(available,preferred,gap,visible.size());cellWidth=ActionRowMetrics.cellWidth(available,gap,columns);rowHeight=dp(48);
-        for(View child:visible){child.measure(MeasureSpec.makeMeasureSpec(cellWidth,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));rowHeight=Math.max(rowHeight,child.getMeasuredHeight());}
+        for(View child:visible){
+            child.measure(MeasureSpec.makeMeasureSpec(cellWidth,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));
+            int height=child.getMeasuredHeight();
+            if(labelVariants.containsKey(child) && ((TextView)child).getLayout()!=null){
+                TextView text=(TextView)child;
+                int contentWidth=Math.max(1,cellWidth-text.getCompoundPaddingLeft()-text.getCompoundPaddingRight());
+                int padding=height-text.getLayout().getHeight();
+                for(String label:labelVariants.get(text)){
+                    var layout=android.text.StaticLayout.Builder.obtain(label,0,label.length(),text.getPaint(),contentWidth)
+                            .setIncludePad(text.getIncludeFontPadding()).setMaxLines(text.getMaxLines()).build();
+                    height=Math.max(height,layout.getHeight()+Math.min(padding,
+                            text.getCompoundPaddingTop()+text.getCompoundPaddingBottom()));
+                }
+            }
+            rowHeight=Math.max(rowHeight,height);
+        }
         for(View child:visible)child.measure(MeasureSpec.makeMeasureSpec(cellWidth,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(rowHeight,MeasureSpec.EXACTLY));
         int rows=ActionRowMetrics.rows(visible.size(),columns);
         setMeasuredDimension(resolveSize(width,widthSpec),resolveSize(getPaddingTop()+getPaddingBottom()+rows*rowHeight+Math.max(0,rows-1)*gap,heightSpec));

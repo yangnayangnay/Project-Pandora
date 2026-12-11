@@ -67,12 +67,28 @@ public final class TaskAssigneesActivity extends PandoraActivity {
     }
     private void load() {
         binding.peopleDirectory.showLoading(); binding.btnConfirmSelection.setEnabled(false);
+        String scopedPeople = getIntent().getStringExtra("scopedPeople");
+        if (scopedPeople != null) {
+            people.clear();
+            for (var person : com.example.project_pandora.ui.crm.CrmData.rows(new com.google.gson.Gson().fromJson(scopedPeople,List.class))) {
+                person.put("real_name",com.example.project_pandora.ui.crm.CrmData.name(person));
+                people.add(person);
+            }
+            finishLoad();
+            return;
+        }
         if(getIntent().getBooleanExtra("crm",false)) {
             var crm=NetworkClient.getInstance(this).createService(com.example.project_pandora.data.remote.CrmApi.class);
             requests.add(crm.get("crm/meta").subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread()).subscribe(response->{
                 if(!response.isSuccess()){binding.peopleDirectory.showError();return;}
                 people.clear();people.addAll(com.example.project_pandora.ui.crm.CrmData.rows(
-                        com.example.project_pandora.ui.crm.CrmData.map(response.getData()).get("people")));finishLoad();
+                        com.example.project_pandora.ui.crm.CrmData.map(response.getData()).get("people")));
+                long excluded = getIntent().getLongExtra("excludedPersonId", 0);
+                if (excluded > 0) {
+                    people.removeIf(person -> Objects.equals(excluded, NumberCompat.toLong(PeopleDirectory.value(person, "id"))));
+                    selected.remove(excluded);
+                }
+                finishLoad();
             },error->binding.peopleDirectory.showError()));
             return;
         }

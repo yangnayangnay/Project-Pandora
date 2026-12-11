@@ -48,7 +48,6 @@
     <string name="crm_no_business_today">当天暂无符合条件的业务，可切换日期或调整筛选。</string>
     <string name="crm_enter_membership">录入会员资格</string>
     <string name="crm_enter_entitlement">录入权益定义</string>
-    <string name="crm_more_details">更多资料</string>
     <string name="crm_business_period">业务时间</string>
     <string name="crm_employee_search">搜索姓名或工号</string><string name="crm_search_filters">搜索与筛选</string><string name="crm_filters_count">筛选 (%1$d)</string><string name="crm_reset">重置</string>
     <string name="crm_employee_number">工号 %1$s</string><string name="crm_directory_count">筛选 %1$d 人 / 在职员工 %2$d 人</string><string name="crm_record_count">共 %1$d 条可见记录</string>

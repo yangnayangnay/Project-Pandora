@@ -5,7 +5,7 @@
 <script setup>
 import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { getToken } from '@/utils/auth'
+import { getToken, isWebRole } from '@/utils/auth'
 import request from '@/utils/request'
 import { useUserStore } from '@/stores/userStore'
 
@@ -16,7 +16,7 @@ onMounted(async () => {
   if (token) {
     try {
       const res = await request.get('/user/me')
-      if (res.data?.role !== 'ADMIN') throw new Error('管理端仅允许管理员登录')
+      if (!isWebRole(res.data?.role)) throw new Error('当前账号无法登录 Web')
     } catch (e) {
       useUserStore().logout()
       router.push('/login')

@@ -53,6 +53,8 @@ public class MineFragment extends Fragment {
 
         binding.btnUserProfile.setOnClickListener(v ->
                 startActivity(new Intent(requireContext(), ProfileActivity.class)));
+        binding.btnPersonnelArchives.setOnClickListener(v -> startActivity(new Intent(requireContext(),
+                com.example.project_pandora.ui.crm.CrmActivity.class).putExtra("personnelArchives", true)));
 
         // Round19 REQ-19-10: 移除专注模式入口（保留FocusActivity源码）
         binding.btnFocus.setVisibility(View.GONE);

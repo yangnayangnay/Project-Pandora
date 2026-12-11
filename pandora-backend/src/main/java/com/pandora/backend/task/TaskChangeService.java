@@ -102,11 +102,16 @@ public class TaskChangeService {
      * - 时间格式校验
      */
     private void validate(Map<String, Object> data, boolean create) {
-        Set<String> allowed = Set.of("name", "content", "assigneeId", "assigneeIds", "isUrgent", "startTime", "endTime", "progressNote", "tagIds", "businessIds");
+        Set<String> allowed = Set.of("name", "content", "assigneeId", "assigneeIds", "isUrgent", "startTime",
+                "endTime", "progressNote", "tagIds", "businessIds", "addBusinessId", "customerId");
         for (String key : data.keySet()) if (!allowed.contains(key)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "不支持的任务编辑字段：" + key + "，执行状态请使用状态流转操作");
         }
         if (data.containsKey("tagIds")) tags.validate(data.get("tagIds"));
+        if (data.containsKey("addBusinessId") && (create || data.containsKey("businessIds")))
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "新增业务关联只能单独用于已有任务");
+        if (data.containsKey("customerId") && !create)
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "请在客户档案中管理已有任务的关联");
         for (String key : List.of("name", "content")) {
             if (create || data.containsKey(key)) {
                 String value = Objects.toString(data.get(key), "").trim();
@@ -177,6 +182,7 @@ public class TaskChangeService {
             validate(data, "CREATE".equals(operation));
             validateSchedule(data, before, "CREATE".equals(operation));
             validateBusinessLinks(actor,before,data);
+            validateCustomerLink(actor,data);
         }
         if (exempt(role(actor))) {
             Long id = apply(actor, operation, taskId, data);
@@ -204,10 +210,22 @@ public class TaskChangeService {
         return result;
     }
     private void validateBusinessLinks(long actor,Map<String,Object> before,Map<String,Object> data){
-        if(businessLinks==null){if(data.containsKey("businessIds"))throw new BusinessException(ErrorCode.BAD_REQUEST,"业务关联暂不可用");return;}
+        if(businessLinks==null){if(data.containsKey("businessIds") || data.containsKey("addBusinessId"))throw new BusinessException(ErrorCode.BAD_REQUEST,"业务关联暂不可用");return;}
         List<Long> nextAssignees=data.containsKey("assigneeId")||data.containsKey("assigneeIds")?assigneeIds(data,true):before==null?List.of():businessLinks.assignees(((Number)before.get("id")).longValue());
         if(data.containsKey("businessIds"))businessLinks.validateTaskSelection(actor,businessLinks.ids(data.get("businessIds")),nextAssignees);
+        if (data.containsKey("addBusinessId"))
+            businessLinks.validateTaskSelection(actor, businessLinks.ids(Collections.singletonList(data.get("addBusinessId"))), nextAssignees);
         if(before!=null&&(data.containsKey("assigneeIds")||data.containsKey("assigneeId"))){long task=((Number)before.get("id")).longValue();var existing=db.queryForList("SELECT b.id,b.owner_id FROM crm_businesses b JOIN crm_business_tasks l ON l.business_id=b.id WHERE l.task_id=?",task);for(var b:existing)businessLinks.requireOverlap(nextAssignees,((Number)b.get("owner_id")).longValue(),db.queryForList("SELECT user_id FROM crm_participants WHERE business_id=?",Long.class,b.get("id")));}
+    }
+
+    private void validateCustomerLink(long actor,Map<String,Object> data) {
+        if (!data.containsKey("customerId")) return;
+        if (businessLinks == null)
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "客户关联暂不可用");
+        businessLinks.validateCustomerSelection(actor,data.get("customerId"));
+        var candidates = TaskAssignmentScope.candidateIds(actor,role(actor),db,hierarchy);
+        if (!candidates.containsAll(assigneeIds(data,true)))
+            throw new BusinessException(ErrorCode.FORBIDDEN, "所选负责人超出当前可指派范围");
     }
 
     /**
@@ -230,6 +248,7 @@ public class TaskChangeService {
             replaceAssignees(taskId, assignees);
             if (data.containsKey("tagIds")) tags.replace(taskId, data.get("tagIds"));
             if(data.containsKey("businessIds"))businessLinks.replaceForTask(actor,taskId,businessLinks.ids(data.get("businessIds")));
+            if (data.containsKey("customerId")) businessLinks.linkNewTaskToCustomer(taskId,data.get("customerId"));
             for (Long id : assignees) notifications.detectNewTask(taskId, id, actor);
             return taskId;
         }
@@ -260,6 +279,8 @@ public class TaskChangeService {
         }
         if (data.containsKey("tagIds")) tags.replace(taskId, data.get("tagIds"));
         if(data.containsKey("businessIds"))businessLinks.replaceForTask(actor,taskId,businessLinks.ids(data.get("businessIds")));
+        if (data.containsKey("addBusinessId"))
+            businessLinks.addForTask(taskId, businessLinks.ids(List.of(data.get("addBusinessId"))).get(0));
         return taskId;
     }
 
@@ -281,6 +302,14 @@ public class TaskChangeService {
             try { row.put("payload", json.readValue(payloadText(row.get("payload")), Map.class)); }
             catch (Exception e) { row.put("payload", Collections.emptyMap()); }
             Map<?, ?> payload = (Map<?, ?>) row.get("payload");
+            if (payload.containsKey("customerId")) {
+                try {
+                    if (businessLinks == null || !businessLinks.canReadCustomer(viewer,payload.get("customerId")))
+                        payload.remove("customerId");
+                } catch (BusinessException e) {
+                    payload.remove("customerId");
+                }
+            }
             if (payload.containsKey("tagIds")) {
                 List<String> names = new ArrayList<>();
                 for (Long id : tags.ids(payload.get("tagIds"))) names.add(tagNames.getOrDefault(id, "已删除标签（" + id + "）"));
@@ -342,6 +371,7 @@ public class TaskChangeService {
                 validate(data, "CREATE".equals(operation));
                 validateSchedule(data, before, "CREATE".equals(operation));
                 validateBusinessLinks(actor,before,data);
+                validateCustomerLink(actor,data);
             }
             taskId = apply(actor, operation, taskId, data);
         }

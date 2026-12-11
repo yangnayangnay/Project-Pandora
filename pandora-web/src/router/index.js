@@ -17,9 +17,11 @@ const routes = [
   {
     path: '/',
     component: () => import('@/components/Layout.vue'),
-    redirect: '/user',
+    redirect: () => ['ADMIN', 'FOUNDER'].includes(getUser()?.role) ? '/user' : '/business',
     children: [
-      { path: 'crm', name: 'Crm', component: () => import('@/views/crm/CrmView.vue'), meta: { title: '客户与业务管理' } },
+      { path: 'crm', redirect: '/business' },
+      { path: 'business', name: 'BusinessManagement', component: () => import('@/views/crm/CrmView.vue'), meta: { title: '业务管理' } },
+      { path: 'user/archives', name: 'PersonnelArchives', component: () => import('@/views/crm/CrmView.vue'), props: { personnel: true }, meta: { title: '员工与合同档案' } },
       {
         path: 'dashboard',
         name: 'Dashboard',
@@ -54,13 +56,13 @@ const routes = [
         path: 'user',
         name: 'User',
         component: () => import('@/views/user/UserManageView.vue'),
-        meta: { title: '人员管理' }
+        meta: { title: '人员管理', personnelOnly: true }
       },
       {
         path: 'account/create',
         name: 'AccountCreate',
         component: () => import('@/views/user/AccountCreateView.vue'),
-        meta: { title: '账号创建' }
+        meta: { title: '账号创建', adminOnly: true }
       },
       {
         path: 'profile',
@@ -187,7 +189,9 @@ router.beforeEach((to, from, next) => {
   if (to.meta.requiresAuth !== false && !authenticated) {
     next('/login')
   } else if (to.meta.adminOnly && role !== 'ADMIN') {
-    next('/user')
+    next('/')
+  } else if (to.meta.personnelOnly && !['ADMIN','FOUNDER'].includes(role)) {
+    next('/user/archives')
   } else if ((to.path === '/login' || to.path === '/register') && authenticated) {
     next('/')
   } else {

@@ -11,6 +11,93 @@ import java.util.*;
 import static org.junit.Assert.*;
 /** Source-compiled only; not a claim of device acceptance. */
 public class CrmRecordPresentationTest {
+    @Test public void alphabeticalIndexActivatesOnlyAvailableGroups() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            Context base=ApplicationProvider.getApplicationContext();
+            Context context=new ContextThemeWrapper(base,R.style.Theme_Project_Pandora);
+            var jumps=new ArrayList<String>();
+            var index=new CrmCustomerIndex(context,jumps::add,()->{});
+            index.setInitials(Set.of("C","G","#"));
+            assertEquals(View.VISIBLE,index.getVisibility());
+            assertFalse(index.getChildAt(0).isEnabled());
+            assertTrue(index.getChildAt(2).performClick());
+            assertTrue(index.getChildAt(26).performClick());
+            assertEquals(List.of("C","#"),jumps);
+            index.setInitials(Set.of());
+            assertEquals(View.GONE,index.getVisibility());
+        });
+    }
+    @Test public void customerSortLabelsKeepIdenticalBounds() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            Context base=ApplicationProvider.getApplicationContext();
+            for(float scale:new float[]{1f,1.5f}) {
+                var config=new android.content.res.Configuration(base.getResources().getConfiguration());
+                config.fontScale=scale;
+                Context context=new ContextThemeWrapper(base.createConfigurationContext(config),R.style.Theme_Project_Pandora);
+                var row=new SpacedActionRow(context);
+                var sort=ActionButtons.secondary(context,R.string.crm_sort_recent);
+                int inset=Math.round(6*context.getResources().getDisplayMetrics().density);
+                sort.setPaddingRelative(inset,sort.getPaddingTop(),inset,sort.getPaddingBottom());
+                row.reserveLabels(sort,context.getString(R.string.crm_sort_recent),context.getString(R.string.crm_sort_initial));
+                row.addView(ActionButtons.secondary(context,R.string.crm_all_types));
+                row.addView(sort);
+                row.addView(ActionButtons.text(context,R.string.crm_reset));
+                for(int width:new int[]{320,384,420}){
+                    sort.setText(R.string.crm_sort_recent);
+                    measureCard(row,width);
+                    final var bounds=new android.graphics.Rect(sort.getLeft(),sort.getTop(),sort.getRight(),sort.getBottom());
+                    sort.setText(R.string.crm_sort_initial);
+                    measureCard(row,width);
+                    assertEquals(bounds,new android.graphics.Rect(sort.getLeft(),sort.getTop(),sort.getRight(),sort.getBottom()));
+                }
+            }
+        });
+    }
+    @Test public void customerCardWrapsItsNameAndFieldsAcrossWidths() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            Context base = ApplicationProvider.getApplicationContext();
+            String name = "华东地区新材料研发与销售客户服务有限公司";
+            Map<String, Object> record = Map.of(
+                    "name", name, "kind", "ENTERPRISE", "owner_id", 1L,
+                    "responsible_people", List.of(Map.of("id", 1L, "name", "王文"), Map.of("id", 2L, "name", "陈雨")));
+            for (float fontScale : new float[]{1f, 1.6f}) {
+                var config = new android.content.res.Configuration(base.getResources().getConfiguration());
+                config.fontScale = fontScale;
+                Context context = new ContextThemeWrapper(base.createConfigurationContext(config),
+                        R.style.Theme_Project_Pandora);
+                for (int width : new int[]{320, 412}) {
+                    var parent = new LinearLayout(context);
+                    int[] opened = {0};
+                    View card = CrmProfileCards.customer(parent, record, () -> opened[0]++);
+                    measureCard(card, width - 32);
+
+                    TextView title = card.findViewById(R.id.crmRecordTitle);
+                    assertEquals(name, title.getText().toString());
+                    assertEquals(0, title.getLayout().getEllipsisCount(title.getLineCount() - 1));
+                    assertTrue(card.getContentDescription().toString().contains("主负责人：王文"));
+                    assertTrue(card.getContentDescription().toString().contains("次级负责人：陈雨"));
+                    assertEquals(context.getString(R.string.crm_enterprise),
+                            ((TextView) card.findViewById(R.id.crmProfileCategory)).getText().toString());
+                    var fields = (LinearLayout) card.findViewById(R.id.crmProfileFields);
+                    var team = (LinearLayout) fields.getChildAt(0);
+                    TextView value = (TextView) team.getChildAt(1);
+                    assertEquals(width == 412 && fontScale == 1f ? LinearLayout.HORIZONTAL
+                            : LinearLayout.VERTICAL, team.getOrientation());
+                    assertTrue(value.getRight() <= team.getWidth());
+                    assertTrue(card.performClick());
+                    assertEquals(1, opened[0]);
+                }
+            }
+        });
+    }
+
+    private static void measureCard(View card, int widthDp) {
+        int width = Math.round(widthDp * card.getResources().getDisplayMetrics().density);
+        card.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        card.layout(0, 0, width, card.getMeasuredHeight());
+    }
+
     @Test public void staticEntitlementAndServiceLinkHaveDifferentInteractionSemantics(){InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
         Context context=new ContextThemeWrapper(ApplicationProvider.getApplicationContext(),R.style.Theme_Project_Pandora);var parent=new LinearLayout(context);parent.setOrientation(LinearLayout.VERTICAL);var fields=new LinkedHashMap<String,String>();fields.put("权益说明","预约确认与现场接待，保留完整说明");
         var readOnly=CrmRecordCards.fields(context,parent,"会员包含权益",fields,null);assertFalse(readOnly.isClickable());assertFalse(readOnly.isFocusable());assertEquals(View.GONE,readOnly.findViewById(R.id.crmRecordChevron).getVisibility());

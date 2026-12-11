@@ -22,6 +22,7 @@ public class CrmController {
     @PostMapping("/business-types") public ApiResponse<?> createType(@RequestBody Map<String,Object> data){service.saveBusinessType(actor(),null,data);return ApiResponse.success();}
     @PutMapping("/business-types/{id}") public ApiResponse<?> updateType(@PathVariable long id,@RequestBody Map<String,Object> data){service.saveBusinessType(actor(),id,data);return ApiResponse.success();}
     @GetMapping("/tasks/{id}/businesses") public ApiResponse<?> taskBusinesses(@PathVariable long id){return ApiResponse.success(service.taskBusinesses(actor(),id));}
+    @GetMapping("/tasks/{id}/customers") public ApiResponse<?> taskCustomers(@PathVariable long id){return ApiResponse.success(service.taskCustomers(actor(),id));}
     @GetMapping("/tasks") public ApiResponse<?> tasks() {return ApiResponse.success(service.visibleTasks(actor()));}
     @GetMapping("/employees") public ApiResponse<?> employees(@RequestParam(defaultValue="") String q,@RequestParam(required=false) String role,@RequestParam(required=false) Long department,@RequestParam(required=false) Long team) {return ApiResponse.success(service.employees(actor(),q,role,department,team));}
     @GetMapping("/meta") public ApiResponse<?> meta() {
@@ -29,10 +30,25 @@ public class CrmController {
         return ApiResponse.success(Map.of("actor_id",actor(),"people",access.people(actor()),"business_types",service.businessTypes(actor()).stream().filter(t->((Number)t.get("enabled")).intValue()==1).map(t->t.get("name")).toList(),"business_type_catalog",service.businessTypes(actor()),"can_create",!"ADMIN".equals(role),"can_grant","ADMIN".equals(role),"orders_connected",false,"automatic_reminders",false));
     }
     @GetMapping("/customers") public ApiResponse<?> customers(@RequestParam(defaultValue="") String q,@RequestParam(required=false) String kind,@RequestParam(required=false) Long owner) {return ApiResponse.success(service.filteredCustomers(actor(),q,kind,owner));}
+    @GetMapping("/orders/export")
+    public ResponseEntity<byte[]> exportOrders(@RequestParam(defaultValue="") String q,
+            @RequestParam(required=false) String kind,@RequestParam(required=false) Long owner) throws java.io.IOException {
+        var orders=service.exportableOrders(actor(),q,kind,owner);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .contentType(MediaType.parseMediaType(CrmOrderWorkbook.CONTENT_TYPE))
+                .header(HttpHeaders.CONTENT_DISPOSITION,ContentDisposition.attachment()
+                        .filename(CrmOrderWorkbook.FILENAME,StandardCharsets.UTF_8).build().toString())
+                .header("X-Export-Row-Count",Integer.toString(orders.rows().size()))
+                .header("X-Export-Customer-Count",Integer.toString(orders.customerCount()))
+                .header("X-Export-Order-Count",Integer.toString(orders.orderCount()))
+                .body(CrmOrderWorkbook.write(orders.rows()));
+    }
     @GetMapping("/customers/{id}") public ApiResponse<?> customer(@PathVariable long id) {return ApiResponse.success(service.customer(actor(),id));}
     @GetMapping("/services/{id}") public ApiResponse<?> service(@PathVariable long id){return ApiResponse.success(service.serviceDetail(actor(),id));}
     @PostMapping("/customers") public ApiResponse<?> createCustomer(@RequestBody Map<String,Object> data) {return ApiResponse.success(service.saveCustomer(actor(),null,data));}
     @PutMapping("/customers/{id}") public ApiResponse<?> updateCustomer(@PathVariable long id,@RequestBody Map<String,Object> data) {return ApiResponse.success(service.saveCustomer(actor(),id,data));}
+    @PutMapping("/customers/{id}/collaborators") public ApiResponse<?> customerCollaborators(@PathVariable long id,@RequestBody Map<String,Object> data) {return ApiResponse.success(service.saveCustomerCollaborators(actor(),id,data));}
+    @PutMapping("/customers/{id}/tasks") public ApiResponse<?> customerTasks(@PathVariable long id,@RequestBody Map<String,Object> data) {return ApiResponse.success(service.saveCustomerTasks(actor(),id,data));}
     @PostMapping("/customers/{id}/{kind}") public ApiResponse<?> record(@PathVariable long id,@PathVariable String kind,@RequestBody Map<String,Object> data) {return ApiResponse.success(service.addCustomerRecord(actor(),id,kind,data));}
     @GetMapping("/businesses") public ApiResponse<?> businesses(@RequestParam(defaultValue="") String q,@RequestParam(required=false) Long employee,@RequestParam(required=false) String kind,@RequestParam(required=false) Long owner,@RequestParam(required=false) Long participant,@RequestParam(required=false) Long customer,@RequestParam(required=false) Long task) {return ApiResponse.success(service.filteredBusinesses(actor(),q,kind,employee,owner,participant,customer,task));}
     @GetMapping("/businesses/{id}") public ApiResponse<?> business(@PathVariable long id) {return ApiResponse.success(service.business(actor(),id));}
@@ -41,7 +57,9 @@ public class CrmController {
     @GetMapping("/employees/{id}") public ApiResponse<?> employee(@PathVariable long id) {return ApiResponse.success(service.employeeDetail(actor(),id));}
     @PutMapping("/employees/{id}") public ApiResponse<?> saveEmployee(@PathVariable long id,@RequestBody Map<String,Object> data) {service.saveEmployee(actor(),id,data);return ApiResponse.success();}
     @GetMapping("/contracts") public ApiResponse<?> contracts() {return ApiResponse.success(service.contracts(actor()));}
-    @GetMapping("/contracts/{id}") public ApiResponse<?> contract(@PathVariable long id) {return ApiResponse.success(service.contractDetail(actor(),id));}
+    @GetMapping("/contracts/{id}") public ResponseEntity<ApiResponse<?>> contract(@PathVariable long id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.success(service.contractDetail(actor(),id)));
+    }
     @PostMapping("/contracts") public ApiResponse<?> createContract(@RequestBody Map<String,Object> data) {return ApiResponse.success(service.contract(actor(),null,data));}
     @PutMapping("/contracts/{id}") public ApiResponse<?> updateContract(@PathVariable long id,@RequestBody Map<String,Object> data) {return ApiResponse.success(service.contract(actor(),id,data));}
     @PostMapping("/contracts/{id}/attachments") public ApiResponse<?> upload(@PathVariable long id,@RequestParam MultipartFile file) throws java.io.IOException {return ApiResponse.success(files.upload(actor(),id,file));}

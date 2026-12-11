@@ -8,6 +8,15 @@ import java.util.Map;
 import static org.junit.Assert.*;
 
 public class TaskFormStateTest {
+    @Test public void recommendationsKeepCustomerOrderWithinTheTaskAssignmentScope() {
+        var team = java.util.List.of(40L, 30L, 20L);
+        assertEquals(java.util.List.of(40L, 20L), TaskFormState.recommendedAssignees(team,
+                java.util.List.of(20L, 40L, 99L)));
+        assertEquals(java.util.List.of(30L), TaskFormState.recommendedAssignees(team,
+                java.util.List.of(99L, 30L)));
+        assertTrue(TaskFormState.recommendedAssignees(team, java.util.List.of(99L)).isEmpty());
+    }
+
     @Test public void businessRelationsParticipateInDirtyCheckAndOrderDoesNot(){
         var first=new TaskFormState("任务","正文",null,null,false,Collections.emptyList(),Arrays.asList(1L),Arrays.asList(10L,20L));
         var reordered=new TaskFormState("任务","正文",null,null,false,Collections.emptyList(),Arrays.asList(1L),Arrays.asList(20L,10L));

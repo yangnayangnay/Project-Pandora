@@ -14,6 +14,38 @@ public class CrmTaskLinks {
     public void requireOverlap(List<Long> assignees,long owner,List<Long> participants){var members=new HashSet<Long>(participants);members.add(owner);if(assignees.stream().noneMatch(members::contains))throw CrmService.invalid("任务至少一名负责人须为业务主要负责人或参与员工");}
     public void validateTaskSelection(long actor,List<Long> businesses,List<Long> assignees){for(long business:businesses){access.require(access.business(actor,business,true));var owner=db.queryForList("SELECT owner_id FROM crm_businesses WHERE id=? AND archived=0 FOR UPDATE",Long.class,business);if(owner.isEmpty())throw CrmService.invalid("关联业务已归档或不存在");requireOverlap(assignees,owner.get(0),db.queryForList("SELECT user_id FROM crm_participants WHERE business_id=?",Long.class,business));}}
     public void validateBusinessTasks(long actor,List<Long> tasks,long owner,List<Long> participants){for(long task:tasks){access.require(taskEditable(actor,task));requireOverlap(assignees(task),owner,participants);}}
-    public List<Map<String,Object>> visibleBusinesses(long actor,long task){access.require(taskEditable(actor,task));return db.queryForList("SELECT b.id,b.name,b.kind FROM crm_businesses b JOIN crm_business_tasks l ON l.business_id=b.id WHERE l.task_id=? AND b.archived=0",task).stream().filter(b->access.business(actor,((Number)b.get("id")).longValue(),false)).toList();}
+    public void validateCustomerSelection(long actor,Object rawCustomer) {
+        long customer=CrmService.number(rawCustomer);
+        access.require(access.customer(actor,customer,true));
+        if (db.queryForList("SELECT id FROM crm_customers WHERE id=? AND archived=0 FOR UPDATE",
+                Long.class,customer).isEmpty()) {
+            throw CrmService.invalid("客户档案已归档或不存在");
+        }
+    }
+    public boolean canReadCustomer(long actor,Object rawCustomer) {
+        return access.customer(actor,CrmService.number(rawCustomer),false);
+    }
+    public void linkNewTaskToCustomer(long task,Object rawCustomer) {
+        long customer=CrmService.number(rawCustomer);
+        db.update("INSERT INTO crm_customer_tasks(customer_id,task_id) VALUES(?,?)",customer,task);
+        db.update("UPDATE crm_customers SET revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=?",customer);
+    }
+    public List<Map<String,Object>> visibleBusinesses(long actor,long task) {
+        access.require(taskEditable(actor,task));
+        var businesses = db.queryForList("""
+                SELECT b.id,b.name,b.kind FROM crm_businesses b
+                JOIN crm_business_tasks l ON l.business_id=b.id WHERE l.task_id=? AND b.archived=0 ORDER BY b.id
+                """,task);
+        return businesses.stream()
+                .filter(b -> access.business(actor, ((Number) b.get("id")).longValue(), false))
+                .peek(b -> b.put("can_edit", access.business(actor, ((Number) b.get("id")).longValue(), true)))
+                .toList();
+    }
+    public void addForTask(long task, long business) {
+        db.update("""
+                INSERT INTO crm_business_tasks(business_id,task_id)
+                SELECT ?,? WHERE NOT EXISTS (SELECT 1 FROM crm_business_tasks WHERE business_id=? AND task_id=?)
+                """, business, task, business, task);
+    }
     public void replaceForTask(long actor,long task,List<Long> businesses){var previous=db.queryForList("SELECT business_id FROM crm_business_tasks WHERE task_id=?",Long.class,task);for(long id:previous)if(!businesses.contains(id)&&access.business(actor,id,true))db.update("DELETE FROM crm_business_tasks WHERE task_id=? AND business_id=?",task,id);for(long id:businesses)if(!previous.contains(id))db.update("INSERT INTO crm_business_tasks(business_id,task_id) VALUES(?,?)",id,task);}
 }

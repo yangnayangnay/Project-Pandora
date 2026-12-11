@@ -20,6 +20,15 @@ import com.example.project_pandora.repository.TaskRepository;
 
 
 import java.util.Map;
+import java.util.List;
+import android.widget.TextView;
+import com.example.project_pandora.ui.crm.CrmData;
+import com.example.project_pandora.ui.crm.CrmDetailActivity;
+import com.example.project_pandora.ui.widget.ActionButtons;
+import com.example.project_pandora.data.remote.CrmApi;
+import com.example.project_pandora.core.network.NetworkClient;
+import io.reactivex.rxjava3.disposables.CompositeDisposable;
+import io.reactivex.rxjava3.schedulers.Schedulers;
 
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import com.example.project_pandora.core.util.BackToolbarHelper;
@@ -32,6 +41,7 @@ public class TaskDetailActivity extends PandoraActivity {
     private Long taskId;
     private Map<String, Object> currentTask;
     private final io.reactivex.rxjava3.disposables.CompositeDisposable tagActions = new io.reactivex.rxjava3.disposables.CompositeDisposable();
+    private final CompositeDisposable crmRequests = new CompositeDisposable();
     private androidx.appcompat.app.AlertDialog tagDialog;
     private TaskTagPickerView tagPicker;
 
@@ -65,9 +75,48 @@ public class TaskDetailActivity extends PandoraActivity {
         loadTaskDetail();
     }
 
-    private void loadBusinesses(){
-        var api=com.example.project_pandora.core.network.NetworkClient.getInstance(this).createService(com.example.project_pandora.data.remote.CrmApi.class);
-        tagActions.add(api.get("crm/tasks/"+taskId+"/businesses").subscribeOn(io.reactivex.rxjava3.schedulers.Schedulers.io()).observeOn(AndroidSchedulers.mainThread()).subscribe(response->{binding.taskBusinesses.removeAllViews();android.widget.TextView title=new android.widget.TextView(this);title.setText(R.string.crm_business);binding.taskBusinesses.addView(title);long contextBusiness=getIntent().getLongExtra("businessId",0);if(contextBusiness>0&&getIntent().getBooleanExtra("allowCreateInBusiness",false)){var create=new com.google.android.material.button.MaterialButton(this);create.setText(R.string.crm_create_task);create.setOnClickListener(v->startActivity(new Intent(this,TaskCreateActivity.class).putExtra("businessId",contextBusiness).putExtra("assigneeId",getIntent().getLongExtra("businessOwnerId",0))));binding.taskBusinesses.addView(create);}for(var business:com.example.project_pandora.ui.crm.CrmData.rows(response.getData())){var button=new com.google.android.material.button.MaterialButton(this,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);button.setText(com.example.project_pandora.ui.crm.CrmData.name(business));button.setMinHeight(Math.round(48*getResources().getDisplayMetrics().density));button.setOnClickListener(v->startActivity(new Intent(this,com.example.project_pandora.ui.crm.CrmDetailActivity.class).putExtra("kind","businesses").putExtra("id",com.example.project_pandora.ui.crm.CrmData.id(business.get("id")))));binding.taskBusinesses.addView(button);}},error->{binding.taskBusinesses.removeAllViews();}));
+    private void loadTaskCustomers() {
+        crmRequests.clear();
+        binding.taskCustomers.removeAllViews();
+        binding.taskCustomers.setVisibility(View.GONE);
+        var api = NetworkClient.getInstance(this).createService(CrmApi.class);
+        crmRequests.add(api.get("crm/tasks/" + taskId + "/customers")
+                .subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
+                .subscribe(response -> {
+                    if (!response.isSuccess()) {
+                        showRelatedCustomerError();
+                        return;
+                    }
+                    var customers = CrmData.rows(response.getData());
+                    if (customers.isEmpty()) return;
+                    showRelatedCustomers(customers);
+                }, error -> {
+                    if (!(error instanceof retrofit2.HttpException) || ((retrofit2.HttpException) error).code() != 404)
+                        showRelatedCustomerError();
+                }));
+    }
+
+    private void showRelatedCustomerError() {
+        TextView status = new TextView(this);
+        status.setText(R.string.crm_task_customer_load_error);
+        binding.taskCustomers.addView(status);
+        binding.taskCustomers.setVisibility(View.VISIBLE);
+    }
+
+    private void showRelatedCustomers(List<Map<String,Object>> customers) {
+        TextView title = new TextView(this);
+        title.setTextAppearance(R.style.TextAppearance_Pandora_Section);
+        title.setText(R.string.crm_link_customers);
+        binding.taskCustomers.addView(title);
+
+        for (var customer : customers) {
+            var action = ActionButtons.secondary(this, R.string.crm_view);
+            action.setText(CrmData.name(customer));
+            action.setOnClickListener(v -> startActivity(new Intent(this, CrmDetailActivity.class)
+                    .putExtra("kind", "customers").putExtra("id", CrmData.id(customer.get("id")))));
+            binding.taskCustomers.addView(action);
+        }
+        binding.taskCustomers.setVisibility(View.VISIBLE);
     }
     private void loadTaskDetail() {
         binding.progressBar.setVisibility(View.VISIBLE);
@@ -77,7 +126,8 @@ public class TaskDetailActivity extends PandoraActivity {
                         task -> {
                             binding.progressBar.setVisibility(View.GONE);
                             currentTask = task;
-                            displayTask(task);loadBusinesses();
+                            displayTask(task);
+                            loadTaskCustomers();
                         },
                         error -> {
                             binding.progressBar.setVisibility(View.GONE);
@@ -200,6 +250,7 @@ public class TaskDetailActivity extends PandoraActivity {
     }
 
     @Override protected void onDestroy() {
+        crmRequests.dispose();
         tagActions.dispose(); if (tagDialog != null) tagDialog.dismiss(); super.onDestroy();
     }
 

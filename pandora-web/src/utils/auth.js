@@ -1,5 +1,10 @@
 const TOKEN_KEY = 'pandora_token'
 const USER_KEY = 'pandora_user'
+const webRoles = new Set(['ADMIN', 'FOUNDER', 'DEPT_HEAD', 'TEAM_LEADER', 'EMPLOYEE'])
+
+export function isWebRole(role) {
+  return webRoles.has(role)
+}
 
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY)
@@ -18,7 +23,7 @@ export function isTokenValid() {
   if (!token) return false
   try {
     const payload = JSON.parse(atob(token.split('.')[1]))
-    return payload.role === 'ADMIN' && payload.exp * 1000 > Date.now()
+    return isWebRole(payload.role) && payload.exp * 1000 > Date.now()
   } catch (e) {
     return false
   }

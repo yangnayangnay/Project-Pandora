@@ -10,4 +10,5 @@ public interface CrmApi {
     @PUT Observable<ApiResponse<Object>> update(@Url String path,@Body Map<String,Object> data);
     @Multipart @POST Observable<ApiResponse<Object>> upload(@Url String path,@Part MultipartBody.Part file);
     @Streaming @GET Observable<ResponseBody> download(@Url String path);
+    @Streaming @GET Observable<retrofit2.Response<ResponseBody>> downloadOrderWorkbook(@Url String path);
 }

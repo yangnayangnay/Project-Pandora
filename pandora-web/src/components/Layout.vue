@@ -1,11 +1,11 @@
 <template>
   <el-container class="layout-container">
     <el-aside width="220px">
-      <el-menu :default-active="route.path" router>
+      <el-menu :default-active="route.name === 'PersonnelArchives' ? personnelEntry : route.path" router>
         <div class="logo">潘多拉管理端</div>
         <!-- Round19 REQ-19-01: 菜单精简为5项，按角色动态显隐 -->
-        <el-menu-item index="/user"><el-icon><User /></el-icon>人员管理</el-menu-item>
-        <el-menu-item index="/crm"><el-icon><OfficeBuilding /></el-icon>客户与业务管理</el-menu-item>
+        <el-menu-item :index="personnelEntry"><el-icon><User /></el-icon>{{ personnelEntry === '/user' ? '人员管理' : '员工与合同档案' }}</el-menu-item>
+        <el-menu-item index="/business"><el-icon><OfficeBuilding /></el-icon>业务管理</el-menu-item>
         <el-menu-item index="/user/dept-team" v-if="userStore.role === 'ADMIN'"><el-icon><OfficeBuilding /></el-icon>部门与团队</el-menu-item>
         <el-menu-item index="/user/password-resets" v-if="userStore.role === 'ADMIN'"><el-icon><Key /></el-icon>密码重置申请</el-menu-item>
         <el-menu-item index="/account/create" v-if="userStore.role === 'ADMIN'"><el-icon><CirclePlus /></el-icon>账号创建</el-menu-item>
@@ -23,7 +23,11 @@
         </div>
       </el-header>
       <el-main>
-        <router-view />
+        <router-view v-slot="{ Component }">
+          <keep-alive include="CrmView,UserManageView">
+            <component :is="Component" :key="route.name" />
+          </keep-alive>
+        </router-view>
       </el-main>
     </el-container>
   </el-container>
@@ -38,7 +42,8 @@ import { computed } from 'vue'
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
-const pageTitle = computed(() => ({ '/crm': '客户与业务管理', '/user': '人员管理', '/user/dept-team': '部门与团队', '/user/password-resets': '密码重置申请', '/account/create': '账号创建', '/config/audit-log': '系统日志', '/top10/company-important': '公司十大事项', '/profile': '个人中心' }[route.path] || '潘多拉管理端'))
+const personnelEntry = computed(() => ['ADMIN','FOUNDER'].includes(userStore.role) ? '/user' : '/user/archives')
+const pageTitle = computed(() => route.meta.title || '潘多拉管理端')
 
 const handleLogout = () => {
   userStore.logout()

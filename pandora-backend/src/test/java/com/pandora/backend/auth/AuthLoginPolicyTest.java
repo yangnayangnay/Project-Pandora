@@ -118,13 +118,10 @@ class AuthLoginPolicyTest {
 
     @ParameterizedTest
     @CsvSource({"FOUNDER,2", "DEPT_HEAD,3", "TEAM_LEADER,4", "EMPLOYEE,5"})
-    void ordinaryRolesMayNotLoginFromWebAndNoSessionIsWritten(String role, long userId) {
-        assertNull(sessions.get(userId));
-
-        BusinessException error = rejected("login" + userId, "WEB", ErrorCode.FORBIDDEN);
-
-        assertTrue(error.getMessage().contains("管理端"));
-        assertNull(sessions.get(userId));
+    void approvedBusinessRolesCanLoginFromWebWithTheirOriginalRoles(String role, long userId) {
+        Map<String, Object> data = successData("login" + userId, "WEB");
+        assertEquals(role, userRole(data));
+        assertEquals(data.get("token"), sessions.get(userId));
     }
 
     @Test

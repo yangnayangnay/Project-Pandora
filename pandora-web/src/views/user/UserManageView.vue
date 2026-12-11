@@ -8,6 +8,7 @@
           <p>查看全员资料与组织关系。管理员可调整公司岗位、部门与团队，直接上级按组织信息自动确定。</p>
         </div>
         <div class="header-actions">
+          <el-button :tag="'router-link'" to="/user/archives">员工与合同档案</el-button>
           <el-tag :type="isAdmin ? 'warning' : 'info'" effect="plain">{{ isAdmin ? 'ADMIN 可编辑' : 'FOUNDER 只读' }}</el-tag>
           <el-button :loading="loading" @click="loadUsers" aria-label="刷新" title="刷新"><el-icon><Refresh /></el-icon></el-button>
         </div>
@@ -139,15 +140,18 @@
       <el-tab-pane v-if="isAdmin" label="离职档案" name="archived">
         <el-alert title="历史任务和日志保留在原工号下。误操作请恢复原账号；同名新账号不会自动继承数据。" type="info" :closable="false" />
         <el-table :data="archivedUsers" row-key="id" empty-text="暂无离职档案">
-          <el-table-column prop="real_name" label="姓名" min-width="110" />
+          <el-table-column label="姓名" min-width="110"><template #default="{ row }">{{ row.real_name || row.username }}</template></el-table-column>
           <el-table-column prop="username" label="原工号" min-width="120" />
+          <el-table-column label="原职级" min-width="120"><template #default="{ row }">{{ roleMap[row.role] || row.role }}</template></el-table-column>
           <el-table-column prop="task_count" label="保留任务" min-width="100" />
           <el-table-column prop="log_count" label="保留日志" min-width="100" />
           <el-table-column prop="updated_at" label="停用时间" min-width="180" />
-          <el-table-column label="操作" width="140"><template #default="{ row }"><el-button link type="primary" @click="startRestore(row)">恢复原账号</el-button></template></el-table-column>
+          <el-table-column label="操作" width="190"><template #default="{ row }"><el-button link type="primary" @click="archivedDetail = row">查看档案</el-button><el-button link type="primary" @click="startRestore(row)">恢复原账号</el-button></template></el-table-column>
         </el-table>
       </el-tab-pane>
     </el-tabs>
+    <CrmView v-if="isAdmin && archivedDetail" :key="archivedDetail.id" personnel
+      :archived="archivedDetail" @archive-closed="archivedDetail = null" />
 
     <el-dialog :model-value="!!detail" title="人员全部资料" width="min(800px, 94vw)" @close="detail = null">
       <el-descriptions v-if="detail" :column="1" border>
@@ -157,6 +161,7 @@
       </el-descriptions>
       <template #footer>
         <el-button @click="detail = null">关闭</el-button>
+        <el-button v-if="detail && businessRoles.includes(detail.role)" :tag="'router-link'" :to="{ name: 'PersonnelArchives', query: { employee: detail.id } }">员工档案</el-button>
         <el-button v-if="isAdmin && detail" type="primary" @click="editDetailProfile">编辑资料</el-button>
       </template>
     </el-dialog>
@@ -206,11 +211,13 @@ import { updateAccountProfile } from '@/api/user'
 import { accountProfileForm, profileChanges, profileFieldError } from '@/utils/accountProfile'
 import { isFutureBirthday } from '@/utils/accountCreation'
 import { setUser } from '@/utils/auth'
+import CrmView from '@/views/crm/CrmView.vue'
 
 const userStore = useUserStore()
 const isAdmin = computed(() => userStore.role === 'ADMIN')
 const users = ref([]), departments = ref([]), teams = ref([])
 const archivedUsers = ref([]), restoring = ref(false)
+const archivedDetail = ref(null)
 const loading = ref(false), saving = ref(false), loadError = ref('')
 const activeTab = ref('directory'), keyword = ref(''), filterRole = ref('')
 const detail = ref(null), selected = ref(null), editVisible = ref(false)

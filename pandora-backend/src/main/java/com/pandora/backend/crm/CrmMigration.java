@@ -29,5 +29,25 @@ public class CrmMigration implements InitializingBean {
             new ResourceDatabasePopulator(new ClassPathResource("db/crm_v4.sql")).execute(db.getDataSource());
             db.update("INSERT INTO crm_migrations(version) SELECT 4 WHERE NOT EXISTS(SELECT 1 FROM crm_migrations WHERE version=4)");
         }
+        if (db.queryForObject("SELECT COUNT(*) FROM crm_migrations WHERE version=5", Integer.class) == 0) {
+            new ResourceDatabasePopulator(new ClassPathResource("db/crm_v5.sql")).execute(db.getDataSource());
+            String database = db.execute((org.springframework.jdbc.core.ConnectionCallback<String>)
+                    connection -> connection.getMetaData().getDatabaseProductName());
+            for (String column : new String[]{"starts_on", "ends_on"}) {
+                if ("MySQL".equals(database) || "MariaDB".equals(database))
+                    db.execute("ALTER TABLE crm_contracts MODIFY COLUMN " + column + " DATE NULL");
+                else
+                    db.execute("ALTER TABLE crm_contracts ALTER COLUMN " + column + " DROP NOT NULL");
+            }
+            db.update("INSERT INTO crm_migrations(version) SELECT 5 WHERE NOT EXISTS(SELECT 1 FROM crm_migrations WHERE version=5)");
+        }
+        if (db.queryForObject("SELECT COUNT(*) FROM crm_migrations WHERE version=6", Integer.class) == 0) {
+            new ResourceDatabasePopulator(new ClassPathResource("db/crm_v6.sql")).execute(db.getDataSource());
+            db.update("INSERT INTO crm_migrations(version) SELECT 6 WHERE NOT EXISTS(SELECT 1 FROM crm_migrations WHERE version=6)");
+        }
+        if (db.queryForObject("SELECT COUNT(*) FROM crm_migrations WHERE version=7", Integer.class) == 0) {
+            new ResourceDatabasePopulator(new ClassPathResource("db/crm_v7.sql")).execute(db.getDataSource());
+            db.update("INSERT INTO crm_migrations(version) SELECT 7 WHERE NOT EXISTS(SELECT 1 FROM crm_migrations WHERE version=7)");
+        }
     }
 }

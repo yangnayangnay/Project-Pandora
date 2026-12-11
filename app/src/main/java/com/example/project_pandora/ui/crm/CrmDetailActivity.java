@@ -13,55 +13,279 @@ import okhttp3.*;
 public class CrmDetailActivity extends CrmScreen {
     private String kind;private long id;private Map<String,Object> data=new LinkedHashMap<>();
     private Map<String,Object> downloadFile;private boolean uploading;
+    private CrmDetailBusinesses businessSection;
+    private Bundle businessState;
+    private final io.reactivex.rxjava3.disposables.SerialDisposable detailRequest=new io.reactivex.rxjava3.disposables.SerialDisposable();
     private com.google.android.material.button.MaterialButton editAction;
     private final androidx.activity.result.ActivityResultLauncher<String[]> chooseFile=registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),uri->{if(uri!=null)upload(uri);});
     private final androidx.activity.result.ActivityResultLauncher<String> saveFile=registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream"),uri->{if(uri!=null&&downloadFile!=null)download(uri,downloadFile);});
-    @Override protected void onCreate(Bundle state){super.onCreate(state);kind=getIntent().getStringExtra("kind");id=getIntent().getLongExtra("id",0);if(state!=null&&state.containsKey("download"))downloadFile=CrmData.map(new Gson().fromJson(state.getString("download"),Map.class));toolbar.setTitle(R.string.crm_title);
+    @Override protected void onCreate(Bundle state){super.onCreate(state);kind=getIntent().getStringExtra("kind");id=getIntent().getLongExtra("id",0);if(state!=null&&state.containsKey("download"))downloadFile=CrmData.map(new Gson().fromJson(state.getString("download"),Map.class));toolbar.setTitle("customers".equals(kind)?R.string.crm_customers:R.string.crm_title);
+        if(state!=null)businessState=state.getBundle("crm_business_filters");
+        requests.add(detailRequest);
         body.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this,R.color.color_surface));
         toolbar.inflateMenu(R.menu.menu_crm_reload);toolbar.setOnMenuItemClickListener(item->{if(item.getItemId()==R.id.action_crm_reload){load();return true;}return false;});
-        var actions=new com.example.project_pandora.ui.widget.SpacedActionRow(this);actions.setPadding(0,dp(8),0,dp(4));editAction=secondary(R.string.crm_edit,()->edit(kind,data));editAction.setVisibility(android.view.View.GONE);actions.addView(editAction);controls.addView(actions,new android.widget.LinearLayout.LayoutParams(-1,-2));
+        if (!"customers".equals(kind)) {
+            var actions=new com.example.project_pandora.ui.widget.SpacedActionRow(this);
+            actions.setPadding(0,dp(8),0,dp(4));
+            editAction=secondary(R.string.crm_edit,()->edit(kind,data));
+            editAction.setVisibility(android.view.View.GONE);
+            actions.addView(editAction);
+            controls.addView(actions,new android.widget.LinearLayout.LayoutParams(-1,-2));
+        }
     }
-    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);if(downloadFile!=null)state.putString("download",new Gson().toJson(downloadFile));}
+    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);if(downloadFile!=null)state.putString("download",new Gson().toJson(downloadFile));
+        state.putBundle("crm_business_filters",businessSection==null?businessState:businessSection.state());
+    }
     @Override protected void onResume(){super.onResume();load();}
-    private void load(){body.removeAllViews();editAction.setVisibility(android.view.View.GONE);call(io.reactivex.rxjava3.core.Observable.zip(api.get("crm/"+kind+"/"+id),api.get("crm/meta"),(record,meta)->{if(!record.isSuccess())return record;if(!meta.isSuccess())return meta;var detail=CrmData.map(record.getData());detail.put("_catalog",CrmData.map(meta.getData()).get("business_type_catalog"));record.setData(detail);return record;}),raw->{data=CrmData.map(raw);render();restoreReadingPosition();},error->data.clear());}
+    private void load(){
+        if(businessSection!=null)businessState=businessSection.state();
+        businessSection=null;
+        detailRequest.set(null);
+        body.removeAllViews();
+        if (editAction!=null) editAction.setVisibility(android.view.View.GONE);
+        var request=api.get("crm/"+kind+"/"+id);
+        if ("employees".equals(kind)) {
+            request=io.reactivex.rxjava3.core.Observable.zip(request,api.get("crm/meta"),(record,meta)->{
+                if(!record.isSuccess())return record;
+                if(!meta.isSuccess())return meta;
+                var detail=CrmData.map(record.getData());
+                detail.put("_catalog",CrmData.map(meta.getData()).get("business_type_catalog"));
+                record.setData(detail);
+                return record;
+            });
+        }
+        if ("customers".equals(kind)) request=request.flatMap(record->{
+            if (!record.isSuccess()) return io.reactivex.rxjava3.core.Observable.just(record);
+            var detail=CrmData.map(record.getData());
+            long owner=CrmData.id(detail.get("owner_id"));
+            if (owner<=0 || !CrmData.customerOwnerName(detail).isEmpty())
+                return io.reactivex.rxjava3.core.Observable.just(record);
+            String listedName=getIntent().getStringExtra("ownerName");
+            if (owner==getIntent().getLongExtra("ownerId",0) && listedName!=null && !listedName.trim().isEmpty()) {
+                detail.put("owner_name",listedName);
+                record.setData(detail);
+                return io.reactivex.rxjava3.core.Observable.just(record);
+            }
+            return api.get("crm/meta").timeout(5,java.util.concurrent.TimeUnit.SECONDS).map(meta->{
+                if (meta.isSuccess()) {
+                    String name=CrmData.personName(CrmData.rows(CrmData.map(meta.getData()).get("people")),owner);
+                    if (!name.isEmpty()) {
+                        detail.put("owner_name",name);
+                        record.setData(detail);
+                    }
+                }
+                return record;
+            }).onErrorReturnItem(record);
+        });
+        detailRequest.set(call(request,raw->{data=CrmData.map(raw);render();restoreReadingPosition();},error->data.clear()));
+    }
     private void edit(String formKind,Map<String,Object> record){Intent intent=new Intent(this,CrmEditActivity.class).putExtra("kind",formKind).putExtra("record",new Gson().toJson(record)).putExtra("parent_id",id).putExtra("context",new Gson().toJson(data));startActivity(intent);}
-    private void render(){body.removeAllViews();toolbar.setTitle(CrmData.name(data).isEmpty()?getString(R.string.crm_title):CrmData.name(data));section(R.string.crm_basic_info);if(!kind.equals("employees"))text(getString(R.string.crm_count_id,id),false);
+    private void render(){body.removeAllViews();
+        if(kind.equals("customers")){
+            showCustomerProfile();
+            return;
+        }
+        toolbar.setTitle(CrmData.name(data).isEmpty()?getString(R.string.crm_title):CrmData.name(data));
+        section(R.string.crm_basic_info);if(!kind.equals("employees"))text(getString(R.string.crm_count_id,id),false);
         editAction.setVisibility(CrmData.yes(data.get("can_edit"))?android.view.View.VISIBLE:android.view.View.GONE);
         if(kind.equals("services")){String[] serviceFields={"occurred_on","status","quantity","membership_name","entitlement_name","notes"};int[] serviceLabels={R.string.crm_date,R.string.crm_status_label,R.string.crm_quantity,R.string.crm_membership,R.string.crm_entitlement,R.string.crm_notes};for(int i=0;i<serviceFields.length;i++){String value=CrmData.text(data.get(serviceFields[i]));if(!value.isEmpty()){int label=CrmData.label(value);text(getString(serviceLabels[i])+"："+(label==0?value:getString(label)),false);}}section(R.string.crm_link_customers);link(CrmData.text(data.get("customer_name")),()->open("customers",CrmData.id(data.get("customer_id"))));if(CrmData.id(data.get("business_id"))>0){section(R.string.crm_business);link(CrmData.text(data.get("business_name")),()->open("businesses",CrmData.id(data.get("business_id"))));}return;}
         String[] keys={"kind","status","phone","email","address","source","external_id","starts_on","ends_on","notes","owner_name"};int[] labels={kind.equals("businesses")?R.string.crm_business_kind:R.string.crm_customer_kind,R.string.crm_status_label,R.string.crm_phone,R.string.crm_email,R.string.crm_address,R.string.crm_source,R.string.crm_external,R.string.crm_start,R.string.crm_end,R.string.crm_notes,R.string.crm_owner};
-        for(int i=0;i<keys.length;i++){if(kind.equals("customers")&&java.util.List.of("source","external_id","notes").contains(keys[i]))continue;String value=CrmData.text(data.get(keys[i]));if(keys[i].equals("source")&&value.startsWith("CODEX_CRM_"))value=getString(R.string.crm_manual_source);if(kind.equals("businesses")&&keys[i].equals("owner_name"))continue;if(!value.isEmpty()){int resource=CrmData.label(value);text(getString(labels[i])+"："+(resource==0?value:getString(resource)),false);}}
-        if(kind.equals("customers")){
-            var more=new StringBuilder();for(String key:List.of("source","external_id","notes")){String value=CrmData.text(data.get(key));if(key.equals("source")&&value.startsWith("CODEX_CRM_"))value=getString(R.string.crm_manual_source);if(!value.isEmpty())more.append(getString(key.equals("source")?R.string.crm_source:key.equals("external_id")?R.string.crm_external:R.string.crm_notes)).append("：").append(value).append("\n");}if(more.length()>0)body.addView(secondary(R.string.crm_more_details,()->new com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle(R.string.crm_more_details).setMessage(more.toString()).setPositiveButton(R.string.crm_confirm,null).show()));
-            if(!CrmData.yes(data.get("can_contact")))text(getString(R.string.crm_contact_hidden),false);
-            group("contacts",R.string.crm_contacts,CrmData.yes(data.get("can_manage"))&&CrmData.yes(data.get("can_contact"))&&"ENTERPRISE".equals(data.get("kind")));
-            group("memberships",R.string.crm_memberships,CrmData.yes(data.get("can_manage")));group("entitlements",R.string.crm_entitlements,CrmData.yes(data.get("can_manage")));group("services",R.string.crm_services,CrmData.yes(data.get("can_manage")));
-            links("businesses",R.string.crm_businesses,"businesses");text(getString(R.string.crm_order_note),false);
-            if(CrmData.yes(data.get("can_order")))for(var order:CrmData.rows(data.get("orders")))text(CrmData.text(order.get("source"))+" · "+CrmData.text(order.get("external_id")),false);
-        }else if(kind.equals("businesses")){section(R.string.crm_owner);link(CrmData.text(data.get("owner_name")),()->open("employees",CrmData.id(data.get("owner_id"))));links("customers",R.string.crm_link_customers,"customers");links("participants",R.string.crm_participants,"employees");section(R.string.crm_link_tasks);if(CrmData.yes(data.get("can_edit")))body.addView(button(R.string.crm_create_task,()->startActivity(new Intent(this,com.example.project_pandora.ui.task.TaskCreateActivity.class).putExtra("businessId",id).putExtra("assigneeId",CrmData.id(data.get("owner_id"))))));for(var task:CrmData.rows(data.get("tasks")))link(CrmData.name(task),()->startActivity(new Intent(this,com.example.project_pandora.ui.task.TaskDetailActivity.class).putExtra("taskId",CrmData.id(task.get("id"))).putExtra("businessId",id).putExtra("businessOwnerId",CrmData.id(data.get("owner_id"))).putExtra("allowCreateInBusiness",CrmData.yes(data.get("can_edit")))));
+        for(int i=0;i<keys.length;i++){if(kind.equals("contracts")&&List.of("starts_on","ends_on","notes").contains(keys[i]))continue;String value=CrmData.text(data.get(keys[i]));if(keys[i].equals("source")&&value.startsWith("CODEX_CRM_"))value=getString(R.string.crm_manual_source);if(kind.equals("businesses")&&keys[i].equals("owner_name"))continue;if(!value.isEmpty()){int resource=CrmData.label(value);text(getString(labels[i])+"："+(resource==0?value:getString(resource)),false);}}
+        if(kind.equals("businesses")){section(R.string.crm_owner);link(CrmData.text(data.get("owner_name")),()->open("employees",CrmData.id(data.get("owner_id"))));links("customers",R.string.crm_link_customers,"customers");links("participants",R.string.crm_participants,"employees");if(!CrmData.rows(data.get("services")).isEmpty())group("services",R.string.crm_services,false);section(R.string.crm_link_tasks);if(CrmData.yes(data.get("can_edit")))body.addView(button(R.string.crm_create_task,()->startActivity(new Intent(this,com.example.project_pandora.ui.task.TaskCreateActivity.class).putExtra("businessId",id).putExtra("assigneeId",CrmData.id(data.get("owner_id"))))));
+            for(var task:CrmData.rows(data.get("tasks"))) {
+                link(CrmData.name(task),()->startActivity(new Intent(this,com.example.project_pandora.ui.task.TaskDetailActivity.class)
+                        .putExtra("taskId",CrmData.id(task.get("id")))));
+            }
         }else if(kind.equals("employees")){
-            var person=CrmData.map(data.get("person"));toolbar.setTitle(CrmData.name(person));text(CrmDirectoryUi.summary(this,person),false);section(R.string.crm_duties);
+            var person=CrmData.map(data.get("person"));toolbar.setTitle(CrmData.name(person));text(CrmDirectoryUi.summary(this,person),false);
+            var profiles=CrmData.rows(data.get("profile"));
+            if(CrmData.yes(data.get("can_read_profile"))||!profiles.isEmpty()){
+                Map<String,Object> profile=profiles.isEmpty()?Map.of():profiles.get(0);
+                field(R.string.crm_hired_on,profile.get("hired_on"));
+                field(R.string.crm_left_on,profile.get("left_on"));
+            }
+            section(R.string.crm_duties);
             if(CrmData.rows(data.get("profile")).isEmpty())text(getString(R.string.crm_no_profile),false);
             for(var profile:CrmData.rows(data.get("profile"))){text(CrmData.text(profile.get("duties")),false);text(CrmData.text(profile.get("business_identity")),false);}
-            links("businesses",R.string.crm_businesses,"businesses");group("services",R.string.crm_services,false);links("contracts",R.string.crm_contracts,"contracts");
+            links("businesses",R.string.crm_businesses,"businesses");group("services",R.string.crm_services,false);
+            showEmployeeContracts();
             if(CrmData.yes(data.get("can_contract_create")))body.addView(button(R.string.crm_add,()->edit("contracts",Map.of("employee_id",id))));
         }else if(kind.equals("contracts")){
-            text(getString(R.string.crm_contract_note),false);section(R.string.crm_attachment);
+            showContractParty(R.string.crm_contract_parties_a,CrmForms.PARTY_A);
+            showContractParty(R.string.crm_contract_parties_b,CrmForms.PARTY_B);
+            section(R.string.crm_contract_term);
+            field(R.string.crm_contract_signed,data.get("signed_on"));
+            field(R.string.crm_effective_date,data.get("starts_on"));
+            field(R.string.crm_contract_end,data.get("ends_on"));
+            section(R.string.crm_contract_duties);
+            String duties=CrmData.text(data.get("duties"));
+            text(registered(duties),false);
+            section(R.string.crm_contract_compensation);
+            text(registered(data.get("compensation")),false);
+            String notes=CrmData.text(data.get("notes"));
+            if(!notes.trim().isEmpty()){
+                section(R.string.crm_notes);
+                text(notes,false);
+            }
+            section(R.string.crm_attachment);
             if(CrmData.yes(data.get("can_edit")))body.addView(button(R.string.crm_upload,()->{if(!uploading)chooseFile.launch(new String[]{"application/pdf","image/png","image/jpeg"});}));
-            for(var file:CrmData.rows(data.get("attachments")))link(getString(R.string.crm_download)+" · "+CrmData.name(file),()->{downloadFile=file;saveFile.launch(CrmData.name(file));});
+            var attachments=CrmData.rows(data.get("attachments"));
+            if(attachments.isEmpty())text(getString(R.string.crm_no_attachments),false);
+            for(var file:attachments)link(getString(R.string.crm_download)+" · "+CrmData.name(file),()->{downloadFile=file;saveFile.launch(CrmData.name(file));});
         }
     }
-    private void links(String field,int label,String target){if(target.equals("businesses")){new CrmDetailBusinesses(this,CrmData.rows(data.get(field)),CrmData.rows(data.get("_catalog")));return;}section(label);var rows=CrmData.rows(data.get(field));if(rows.isEmpty())text(getString(R.string.crm_empty),false);for(var row:rows)link(CrmData.name(row)+(target.equals("employees")?"\n"+getString(R.string.crm_employee_number,CrmDirectoryUi.number(row)):""),()->open(target,CrmData.id(row.get("id"))));}
+    private void showCustomerProfile() {
+        CrmProfileCards.customer(body,data,null);
+        boolean canManage=CrmData.canManageCustomer(data);
+        if (canManage) showSecondaryOwnerAction();
+        showCustomerTasks(canManage);
+
+        if (CrmData.yes(data.get("can_edit"))) {
+            sectionAction(R.string.crm_customer_profile,R.string.crm_edit,()->edit("customers",data));
+        } else {
+            section(R.string.crm_customer_profile);
+        }
+        boolean canContact=CrmData.yes(data.get("can_contact"));
+        var fields=new LinkedHashMap<String,String>();
+        if (canContact) {
+            customerField(fields,R.string.crm_phone,"phone");
+            customerField(fields,R.string.crm_email,"email");
+            customerField(fields,R.string.crm_address,"address");
+        }
+        fields.put(getString(R.string.crm_customer_number),Long.toString(id));
+        String source=CrmData.text(data.get("source"));
+        CrmProfileCards.put(fields,this,R.string.crm_source,
+                source.startsWith("CODEX_CRM_") ? getString(R.string.crm_manual_source) : source);
+        if (canContact) {
+            customerField(fields,R.string.crm_external,"external_id");
+            customerField(fields,R.string.crm_notes,"notes");
+        }
+        CrmProfileCards.fields(body,"",fields,null);
+        boolean enterprise="ENTERPRISE".equals(data.get("kind"));
+        if (canContact) {
+            if (enterprise || !CrmData.rows(data.get("contacts")).isEmpty()) {
+                group("contacts",R.string.crm_contacts,canManage && enterprise);
+            }
+        } else {
+            text(getString(R.string.crm_contact_hidden),false);
+        }
+        group("memberships",R.string.crm_memberships,canManage);
+        group("entitlements",R.string.crm_entitlements,false);
+    }
+
+    private void customerField(Map<String,String> fields,int label,String key) {
+        CrmProfileCards.put(fields,this,label,CrmData.text(data.get(key)));
+    }
+
+    private void showSecondaryOwnerAction() {
+        boolean supported=data.get("collaborator_ids") instanceof List<?>;
+        int label=supported && !((List<?>)data.get("collaborator_ids")).isEmpty()
+                ? R.string.crm_manage_collaborators : R.string.crm_add_collaborator;
+        var add=secondary(label,()->edit("collaborators",data));
+        add.setEnabled(supported);
+        body.addView(add);
+        if (!supported) text(getString(R.string.crm_collaborators_need_server_update),false);
+    }
+
+    private void showCustomerTasks(boolean canManage) {
+        var tasks=CrmData.rows(data.get("direct_tasks"));
+        boolean supported=data.get("direct_tasks") instanceof List<?>;
+        section(R.string.crm_link_tasks);
+        if (canManage) {
+            var actions=new com.example.project_pandora.ui.widget.SpacedActionRow(this);
+            var linkTasks=button(R.string.crm_choose_existing_tasks,()->startActivity(
+                    new Intent(this,CrmTaskPickerActivity.class)
+                            .putExtra("customerId",id)
+                            .putExtra("customerRevision",CrmData.id(data.get("revision")))
+                            .putExtra("selectedIds",tasks.stream().mapToLong(row->CrmData.id(row.get("id"))).toArray())));
+            linkTasks.setEnabled(supported);
+            actions.addView(linkTasks);
+            if (supported) actions.addView(secondary(R.string.crm_create_task,this::createCustomerTask));
+            body.addView(actions,new android.widget.LinearLayout.LayoutParams(-1,-2));
+        } else {
+            text(getString(R.string.crm_customer_manage_permission),false);
+        }
+        if (!supported) {
+            if (canManage) text(getString(R.string.crm_task_links_need_server_update),false);
+            return;
+        }
+        if (tasks.isEmpty()) text(getString(R.string.crm_no_linked_tasks),false);
+        for (var task : tasks) {
+            var fields=new LinkedHashMap<String,String>();
+            CrmProfileCards.put(fields,this,R.string.crm_task_status,
+                    CrmProfileCards.label(this,CrmData.text(task.get("status"))));
+            CrmProfileCards.fields(body,CrmData.name(task),fields,()->startActivity(
+                    new Intent(this,com.example.project_pandora.ui.task.TaskDetailActivity.class)
+                            .putExtra("taskId",CrmData.id(task.get("id")))));
+        }
+    }
+
+    private void createCustomerTask() {
+        long lead=CrmData.id(data.get("owner_id"));
+        var team=new LinkedHashSet<Long>();
+        if (lead>0) team.add(lead);
+        for (var person : CrmData.rows(data.get("responsible_people"))) {
+            long personId=CrmData.id(person.get("id"));
+            if (personId>0) team.add(personId);
+        }
+        startActivity(new Intent(this,com.example.project_pandora.ui.task.TaskCreateActivity.class)
+                .putExtra("customerId",id)
+                .putExtra("customerName",CrmData.name(data))
+                .putExtra("customerLeadId",lead)
+                .putExtra("customerResponsibleIds",team.stream().mapToLong(Long::longValue).toArray()));
+    }
+
+    private void showContractParty(int label,List<CrmForms.Field> fields) {
+        section(label);
+        for(var info:fields)field(info.label,data.get(info.key));
+    }
+
+    private void showEmployeeContracts() {
+        section(R.string.crm_contracts);
+        var contracts=CrmData.rows(data.get("contracts"));
+        if(contracts.isEmpty()) text(getString(R.string.crm_empty),false);
+        for(var contract:contracts) {
+            var fields=new LinkedHashMap<String,String>();
+            fields.put(getString(R.string.crm_contract_signed),registered(contract.get("signed_on")));
+            fields.put(getString(R.string.crm_contract_end),registered(contract.get("ends_on")));
+            CrmRecordCards.fields(this,body,CrmData.name(contract),fields,()->open("contracts",CrmData.id(contract.get("id"))));
+        }
+    }
+
+    private String registered(Object value) {
+        String displayed=CrmData.text(value);
+        return displayed.trim().isEmpty()?getString(R.string.crm_unregistered):displayed;
+    }
+
+    private void field(int label,Object value) {
+        text(getString(label)+"："+registered(value),false);
+    }
+    private void links(String field,int label,String target){if(target.equals("businesses")){
+        businessSection=new CrmDetailBusinesses(this,CrmData.rows(data.get(field)),CrmData.rows(data.get("_catalog")),label,businessState);
+        return;
+    }section(label);var rows=CrmData.rows(data.get(field));if(rows.isEmpty())text(getString(R.string.crm_empty),false);for(var row:rows)link(CrmData.name(row)+(target.equals("employees")?"\n"+getString(R.string.crm_employee_number,CrmDirectoryUi.number(row)):""),()->open(target,CrmData.id(row.get("id"))));}
     private void group(String key,int label,boolean add){
         boolean membership=key.equals("memberships")||key.equals("entitlements");
-        if(add&&!key.equals("entitlements"))sectionAction(label,membership?R.string.crm_modify:R.string.crm_add,()->edit(membership?"customerMemberships":key,Map.of()));else section(label);
+        if(add&&!key.equals("entitlements"))sectionAction(label,membership?R.string.crm_modify:key.equals("services")?R.string.crm_record_delivery:R.string.crm_add,()->edit(membership?"customerMemberships":key,Map.of()));else section(label);
         var rows=CrmData.rows(data.get(key));if(rows.isEmpty()){text(getString(R.string.crm_empty),false);return;}
         for(var row:rows){var fields=new LinkedHashMap<String,String>();for(String field:List.of("system_name","phone","email","title","starts_on","ends_on","description","occurred_on","status","quantity","notes")){
             String value=CrmData.text(row.get(field));if(value.isEmpty())continue;int resource=CrmData.label(value);
             int fieldLabel=field.equals("system_name")?R.string.crm_system:field.equals("starts_on")?R.string.crm_effective_date:field.equals("ends_on")?R.string.crm_expiry_date:field.equals("occurred_on")?R.string.crm_date:field.equals("phone")?R.string.crm_phone:field.equals("email")?R.string.crm_email:field.equals("title")?R.string.crm_contact_title:field.equals("status")?R.string.crm_status_label:field.equals("quantity")?R.string.crm_quantity:R.string.crm_notes;
             fields.put(getString(fieldLabel),resource==0?value:getString(resource));
         }
+        if(key.equals("services")){
+            for(String name:List.of("membership_name","entitlement_name")){
+                String value=CrmData.text(row.get(name));
+                if(!value.isEmpty())fields.put(getString(name.equals("membership_name")?R.string.crm_membership:R.string.crm_entitlement),value);
+            }
+        }
         if(key.equals("entitlements"))for(var qualification:CrmData.rows(data.get("memberships")))if(CrmData.id(qualification.get("id"))==CrmData.id(row.get("membership_id")))fields.put(getString(R.string.crm_membership),CrmData.name(qualification));
-        CrmRecordCards.fields(this,body,CrmData.name(row),fields,key.equals("services")?()->open("services",CrmData.id(row.get("id"))):null);
+        Runnable openRecord=key.equals("services")?()->open("services",CrmData.id(row.get("id"))):null;
+        if (kind.equals("customers")) {
+            CrmProfileCards.fields(body,CrmData.name(row),fields,openRecord);
+        } else {
+            CrmRecordCards.fields(this,body,CrmData.name(row),fields,openRecord);
+        }
         }
     }
 

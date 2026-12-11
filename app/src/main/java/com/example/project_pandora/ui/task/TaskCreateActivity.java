@@ -19,6 +19,7 @@ import com.example.project_pandora.core.util.TaskTags;
 import com.example.project_pandora.data.remote.TaskApi;
 import com.example.project_pandora.databinding.ActivityTaskCreateBinding;
 import com.example.project_pandora.repository.DraftRepository;
+import com.google.android.material.chip.Chip;
 import com.example.project_pandora.ui.widget.QuickDatePickerDialog;
 import com.example.project_pandora.ui.widget.WheelTimePickerDialog;
 
@@ -31,6 +32,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.disposables.CompositeDisposable;
@@ -58,6 +60,11 @@ public class TaskCreateActivity extends PandoraActivity {
     private Long presetAssigneeId = null;
     private boolean returnTaskDraft;
     private boolean editMode;
+    private long customerId;
+    private long customerLeadId;
+    private boolean customerSelectionInitialized;
+    private final LinkedHashSet<Long> customerResponsibleIds = new LinkedHashSet<>();
+    private final Map<Long, Chip> recommendationChips = new LinkedHashMap<>();
     private long editTaskId = -1;
     private TaskFormState originalEditState;
     private final LinkedHashSet<Long> selectedBusinessIds=new LinkedHashSet<>(),originalBusinessIds=new LinkedHashSet<>();
@@ -97,6 +104,20 @@ public class TaskCreateActivity extends PandoraActivity {
         returnTaskDraft=getIntent().getBooleanExtra("returnTaskDraft",false);
         editMode = getIntent().getBooleanExtra("editMode", false);
         editTaskId = getIntent().getLongExtra("taskId", -1);
+        if (!editMode && !returnTaskDraft) {
+            customerId = getIntent().getLongExtra("customerId", 0);
+            if (customerId > 0) {
+                customerLeadId = getIntent().getLongExtra("customerLeadId", 0);
+                long[] team = getIntent().getLongArrayExtra("customerResponsibleIds");
+                if (team != null) for (long member : team) customerResponsibleIds.add(member);
+                customerSelectionInitialized = savedInstanceState != null
+                        && savedInstanceState.getBoolean("customerSelectionInitialized");
+                binding.textTaskCustomer.setText(getString(R.string.crm_task_customer_context,
+                        getIntent().getStringExtra("customerName")));
+                binding.textTaskCustomer.setVisibility(android.view.View.VISIBLE);
+                binding.btnTaskBusinesses.setVisibility(android.view.View.GONE);
+            }
+        }
         if (savedInstanceState != null) originalEditState = (TaskFormState) savedInstanceState.getSerializable("originalEditState");
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() { requestExit(); }
@@ -150,13 +171,13 @@ public class TaskCreateActivity extends PandoraActivity {
             }
             renderAssignees();
         }
-        if (savedInstanceState == null && !editMode&&!returnTaskDraft) checkDraftRestore();
+        if (savedInstanceState == null && !editMode && !returnTaskDraft && customerId <= 0) checkDraftRestore();
         if(returnTaskDraft){binding.btnCreateTask.setText(R.string.crm_task_draft_confirm);binding.textTaskReviewHint.setText(R.string.crm_task_draft_hint);binding.btnTaskBusinesses.setVisibility(android.view.View.GONE);if(savedInstanceState==null&&getIntent().getStringExtra("taskDraft")!=null)restoreDraft(new com.google.gson.Gson().fromJson(getIntent().getStringExtra("taskDraft"),Map.class));}
         if (editMode && editTaskId > 0 && (savedInstanceState == null || !savedInstanceState.getBoolean("taskLoaded") || originalEditState == null)) loadTaskForEdit();
     }
 
     private void setupAutoSave() {
-        if (!editMode&&!returnTaskDraft) autoSaveManager = new AutoSaveManager(this, "TASK",
+        if (!editMode && !returnTaskDraft && customerId <= 0) autoSaveManager = new AutoSaveManager(this, "TASK",
                 () -> {
                     Map<String, Object> content = new HashMap<>();
                     content.put("editorMode", "CREATE");
@@ -279,9 +300,9 @@ public class TaskCreateActivity extends PandoraActivity {
             assigneeIds.add(currentUserId);
             assigneeNames.add(currentUserName);
             Map<String, Object> self = new HashMap<>(); self.put("id", currentUserId); self.put("real_name", currentUserName); self.put("department_name", "我的部门"); self.put("role", currentRole); assigneePeople.add(self);
-            if (!editMode && selectedAssigneeIds.isEmpty()) selectedAssigneeIds.add(currentUserId);
+            if (!editMode && customerId <= 0 && selectedAssigneeIds.isEmpty()) selectedAssigneeIds.add(currentUserId);
         }
-        updateAssigneeControl();
+        if (customerId <= 0) updateAssigneeControl();
 
         disposables.add(taskApi.getAssignees()
                 .subscribeOn(Schedulers.io())
@@ -320,6 +341,17 @@ public class TaskCreateActivity extends PandoraActivity {
                                         }
                                     }
                                 }
+                                if (customerId > 0) {
+                                    List<Long> recommended = TaskFormState.recommendedAssignees(
+                                            customerResponsibleIds, assigneeIds);
+                                    selectedAssigneeIds.retainAll(assigneeIds);
+                                    if (!customerSelectionInitialized) {
+                                        if (!recommended.isEmpty()) selectedAssigneeIds.add(recommended.get(0));
+                                        else if (assigneeIds.contains(currentUserId)) selectedAssigneeIds.add(currentUserId);
+                                        customerSelectionInitialized = true;
+                                    }
+                                    renderRecommendations(recommended);
+                                }
                                 updateAssigneeControl();
                             } else {
                                 showAssigneeLoadError();
@@ -335,16 +367,46 @@ public class TaskCreateActivity extends PandoraActivity {
                 .setTitle("人员列表加载失败")
                 .setMessage("暂时只能分配给自己。请重试以加载公司人员列表。")
                 .setPositiveButton("重试", (dialog, which) -> loadAssigneeOptions())
-                .setNegativeButton("分配给自己", null)
+                .setNegativeButton("分配给自己", (dialog, which) -> {
+                    if (customerId > 0 && !assigneeIds.isEmpty()) {
+                        selectedAssigneeIds.clear();
+                        selectedAssigneeIds.add(assigneeIds.get(0));
+                        customerSelectionInitialized = true;
+                        renderAssignees();
+                    }
+                })
                 .show();
     }
 
     private void updateAssigneeControl() {
-        if (!editMode && presetAssigneeId != null && assigneeIds.contains(presetAssigneeId)) {
+        if (customerId <= 0 && !editMode && presetAssigneeId != null && assigneeIds.contains(presetAssigneeId)) {
             selectedAssigneeIds.clear(); selectedAssigneeIds.add(presetAssigneeId); presetAssigneeId = null;
         }
         binding.buttonAssignees.setEnabled(!assigneePeople.isEmpty());
         renderAssignees();
+    }
+
+    private void renderRecommendations(List<Long> recommended) {
+        recommendationChips.clear();
+        binding.recommendedAssigneeChips.removeAllViews();
+        int visibility = recommended.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE;
+        binding.textRecommendedAssignees.setVisibility(visibility);
+        binding.recommendedAssigneeChips.setVisibility(visibility);
+        for (long id : recommended) {
+            Chip chip = new Chip(this);
+            int role = id == customerLeadId ? R.string.crm_customer_lead : R.string.crm_collaborators;
+            chip.setText(getString(R.string.crm_recommended_assignee, assigneeNames.get(assigneeIds.indexOf(id)),
+                    getString(role)));
+            chip.setCheckable(true);
+            chip.setEnsureMinTouchTargetSize(true);
+            chip.setChecked(selectedAssigneeIds.contains(id));
+            chip.setOnCheckedChangeListener((view, checked) -> {
+                boolean changed = checked ? selectedAssigneeIds.add(id) : selectedAssigneeIds.remove(id);
+                if (changed) renderAssignees();
+            });
+            recommendationChips.put(id, chip);
+            binding.recommendedAssigneeChips.addView(chip);
+        }
     }
 
     private void renderAssignees() {
@@ -357,10 +419,11 @@ public class TaskCreateActivity extends PandoraActivity {
         binding.buttonAssignees.setText(names.isEmpty() ? "按部门搜索并选择负责人" : "已选 " + names.size() + " 人，点击调整");
         binding.selectedAssigneeChips.removeAllViews();
         for (String name : names) {
-            com.google.android.material.chip.Chip chip = new com.google.android.material.chip.Chip(this);
+            Chip chip = new Chip(this);
             chip.setText(name); chip.setClickable(false); chip.setCheckable(false);
             binding.selectedAssigneeChips.addView(chip);
         }
+        recommendationChips.forEach((id, chip) -> chip.setChecked(selectedAssigneeIds.contains(id)));
     }
 
     private void showAssigneePicker() {
@@ -392,7 +455,10 @@ public class TaskCreateActivity extends PandoraActivity {
                     assigneeIds.add(id); assigneeNames.add(com.example.project_pandora.ui.people.PeopleDirectory.name(person)); assigneePeople.add(person);
                 }
             }
-            originalBusinessIds.clear();selectedBusinessIds.clear();for(var business:com.example.project_pandora.ui.crm.CrmData.rows(task.get("_businesses"))){long id=com.example.project_pandora.ui.crm.CrmData.id(business.get("id"));originalBusinessIds.add(id);selectedBusinessIds.add(id);}renderBusinesses();
+            originalBusinessIds.clear();selectedBusinessIds.clear();for(var business:com.example.project_pandora.ui.crm.CrmData.rows(task.get("_businesses"))){long id=com.example.project_pandora.ui.crm.CrmData.id(business.get("id"));if (!business.containsKey("can_edit") || com.example.project_pandora.ui.crm.CrmData.yes(business.get("can_edit"))) {
+                    originalBusinessIds.add(id);
+                    selectedBusinessIds.add(id);
+                }}renderBusinesses();
             taskLoaded = true; renderAssignees();
             originalEditState = formState();
             binding.btnCreateTask.setEnabled(true);
@@ -431,6 +497,7 @@ public class TaskCreateActivity extends PandoraActivity {
         outState.putLongArray("businessIds",selectedBusinessIds.stream().mapToLong(Long::longValue).toArray());outState.putLongArray("originalBusinessIds",originalBusinessIds.stream().mapToLong(Long::longValue).toArray());
         outState.putSerializable("originalEditState", originalEditState);
         outState.putBoolean("taskLoaded", taskLoaded);
+        outState.putBoolean("customerSelectionInitialized", customerSelectionInitialized);
         outState.putString("taskStartTime", selectedStartTime);
         outState.putString("taskEndTime", selectedEndTime);
         outState.putSerializable("taskTagIds", binding.taskTags.getSelectedIds());
@@ -483,6 +550,7 @@ public class TaskCreateActivity extends PandoraActivity {
         request.put("name", name);
         request.put("content", content); // R39 REQ-C06: 正文落库
         request.put("assigneeIds", new ArrayList<>(selectedAssigneeIds));
+        if (customerId > 0) request.put("customerId", customerId);
         if(!editMode&&!selectedBusinessIds.isEmpty()||editMode&&!selectedBusinessIds.equals(originalBusinessIds))request.put("businessIds",new ArrayList<>(selectedBusinessIds));
         request.put("isUrgent", isUrgent);
         request.put("startTime", selectedStartTime + ":00");
@@ -504,7 +572,7 @@ public class TaskCreateActivity extends PandoraActivity {
                                 if (autoSaveManager != null) {
                                     autoSaveManager.stop();
                                 }
-                                if (!editMode) disposables.add(draftRepository.deleteDraft("TASK")
+                                if (!editMode && customerId <= 0) disposables.add(draftRepository.deleteDraft("TASK")
                                         .subscribe(r -> {}, Throwable::printStackTrace));
                                 finish();
                             } else {
@@ -555,10 +623,15 @@ public class TaskCreateActivity extends PandoraActivity {
 
     private void requestExit() {
         leaveTextEditing();
-        if (editMode && !saveCompleted && originalEditState != null && !originalEditState.equals(formState())) {
+        boolean changedTask = editMode && originalEditState != null && !originalEditState.equals(formState());
+        boolean unfinishedCustomerTask = customerId > 0 && (binding.editTaskName.length() > 0
+                || binding.editTaskContent.length() > 0 || selectedEndTime != null
+                || !binding.taskTags.getSelectedIds().isEmpty()
+                || binding.rgUrgency.getCheckedRadioButtonId() == R.id.rb_urgent);
+        if (!saveCompleted && (changedTask || unfinishedCustomerTask)) {
             if (exitDialog != null && exitDialog.isShowing()) return;
             exitDialog = new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-                    .setMessage("当前修改未保存，是否退出？")
+                    .setMessage(unfinishedCustomerTask ? getString(R.string.crm_customer_task_exit) : "当前修改未保存，是否退出？")
                     .setNegativeButton("继续编辑", null)
                     .setPositiveButton("退出", (dialog, which) -> finish()).create();
             exitDialog.show();

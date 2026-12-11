@@ -5,6 +5,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import java.util.*;
 import com.pandora.backend.user.OrganizationRules;
+import com.pandora.backend.user.OrganizationHierarchy;
 
 @Service
 @org.springframework.context.annotation.DependsOn("crmMigration")
@@ -29,23 +30,40 @@ public class CrmAccess {
                 (edit?"":" OR EXISTS(SELECT 1 FROM crm_participants p WHERE p.business_id=b.id AND p.user_id=?)")+")",Integer.class,edit?new Object[]{id,actor}:new Object[]{id,actor,actor})>0;
     }
     public boolean customer(long actor,long id,boolean edit) {
-        role(actor);
-        if(db.queryForObject("SELECT COUNT(*) FROM crm_customers WHERE id=?",Integer.class,id)==0) return false;
-        if(grant(actor,"CUSTOMER",id,"EDIT") || grant(actor,"CUSTOMER",id,edit?"EDIT":"READ")) return true;
-        if(db.queryForObject("SELECT COUNT(*) FROM crm_customers WHERE id=? AND owner_id=?",Integer.class,id,actor)>0) return true;
-        if(!edit) for(Long business:db.queryForList("SELECT business_id FROM crm_business_customers WHERE customer_id=?",Long.class,id))
-            if(business(actor,business,false)) return true;
-        return false;
+        String actorRole = role(actor);
+        var owners = db.queryForList("SELECT owner_id FROM crm_customers WHERE id=?", Long.class, id);
+        if (owners.isEmpty()) return false;
+        long owner = owners.get(0);
+        if (grant(actor, "CUSTOMER", id, "EDIT") || (!edit && grant(actor, "CUSTOMER", id, "READ"))) return true;
+        if ("ADMIN".equals(actorRole)) return false;
+        if (owner == actor) return true;
+        if (edit) return false;
+        var collaborators = db.queryForList("SELECT user_id FROM crm_customer_collaborators WHERE customer_id=?", Long.class, id);
+        if (collaborators.contains(actor)) return true;
+        return "FOUNDER".equals(actorRole) && new OrganizationHierarchy(db).relatives(actor, false).stream()
+                .map(person -> ((Number) person.get("id")).longValue())
+                .anyMatch(person -> person == owner || collaborators.contains(person));
     }
     public boolean contact(long actor,long id) {
         return db.queryForObject("SELECT COUNT(*) FROM crm_customers WHERE id=? AND owner_id=?",Integer.class,id,actor)>0 || grant(actor,"CUSTOMER",id,"CONTACT");
     }
     public boolean employee(long actor,long id,String permission) { role(actor); return grant(actor,"EMPLOYEE",id,permission); }
+    static boolean isContractEditor(String role) {
+        return "ADMIN".equals(role) || "FOUNDER".equals(role);
+    }
+    public boolean canCreateContract(long actor,long employee) {
+        return isContractEditor(role(actor)) && grant(actor,"EMPLOYEE",employee,"CONTRACT_EDIT");
+    }
     public boolean contract(long actor,long id,boolean edit) {
         String role=role(actor);
         var rows=db.queryForList("SELECT employee_id FROM crm_contracts WHERE id=?",Long.class,id);
-        return !rows.isEmpty() && ((!edit&&"FOUNDER".equals(role)) || grant(actor,"CONTRACT",id,"EDIT") || grant(actor,"CONTRACT",id,edit?"EDIT":"READ")
-                || employee(actor,rows.get(0),"CONTRACT_EDIT") || (!edit && employee(actor,rows.get(0),"CONTRACT_READ")));
+        if (rows.isEmpty()) return false;
+        if (isContractEditor(role)) return true;
+        if (edit) return false;
+        long employee=rows.get(0);
+        return grant(actor,"CONTRACT",id,"READ") || grant(actor,"CONTRACT",id,"EDIT")
+                || grant(actor,"EMPLOYEE",employee,"CONTRACT_READ")
+                || grant(actor,"EMPLOYEE",employee,"CONTRACT_EDIT");
     }
     public void require(boolean value) { if(!value) throw new BusinessException(ErrorCode.FORBIDDEN,"无权访问此业务资料"); }
     public List<Map<String,Object>> people(long actor) {

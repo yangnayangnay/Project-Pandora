@@ -9,7 +9,7 @@
       <template #header>
         <div class="login-header">
           <h2>潘多拉 - 智能掌上工作系统</h2>
-          <p>管理端登录</p>
+          <p>Web 端登录</p>
         </div>
       </template>
 
@@ -58,10 +58,6 @@ const handleLogin = async () => {
   loading.value = true
   try {
     const res = await login(form)
-    if (res.data.user.role !== 'ADMIN') {
-      ElMessage.error('管理端仅允许管理员登录')
-      return
-    }
     userStore.setLoginData(res.data)
     ElMessage.success('登录成功')
     router.push('/')

@@ -267,11 +267,6 @@ public class AuthController {
         if ("APP".equals(clientType) && "ADMIN".equals(userRole)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "管理员仅可登录管理员 Web 端");
         }
-        // 普通员工不可登录 Web 管理端
-        if ("WEB".equals(clientType) && !"ADMIN".equals(userRole)) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "管理端仅允许管理员登录");
-        }
-
         com.pandora.backend.user.OrganizationRules.normalize(user);
         String approvalStatus = user.get("approval_status") != null ? (String) user.get("approval_status") : "APPROVED";
         // 拦截待审批账号

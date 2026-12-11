@@ -260,9 +260,11 @@ public class PersonnelController {
     @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<List<Map<String, Object>>> archived() {
         return ApiResponse.success(db.queryForList("SELECT u.id,u.username,u.real_name,u.role,u.department_id,u.team_id,u.updated_at, "
+                + "d.name AS department_name,t.name AS team_name, "
                 + "(SELECT COUNT(*) FROM tasks t WHERE t.assignee_id=u.id AND t.deleted=0) AS task_count, "
                 + "(SELECT COUNT(*) FROM work_logs l WHERE l.user_id=u.id AND l.deleted=0) AS log_count "
-                + "FROM users u WHERE u.deleted=1 AND u.role<>'ADMIN' ORDER BY u.updated_at DESC,u.id"));
+                + "FROM users u LEFT JOIN departments d ON d.id=u.department_id LEFT JOIN teams t ON t.id=u.team_id "
+                + "WHERE u.deleted=1 AND u.role<>'ADMIN' ORDER BY u.updated_at DESC,u.id"));
     }
 
     @PostMapping("/{id}/restore")

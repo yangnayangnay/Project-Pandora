@@ -14,5 +14,25 @@ public final class CrmData {
     public static boolean yes(Object raw){return NumberCompat.toBool(raw);}
     public static String text(Object raw){return raw==null?"":raw.toString();}
     public static String name(Map<String,Object> row){return text(row.getOrDefault("name",row.getOrDefault("real_name",row.get("username"))));}
+
+    static boolean canManageCustomer(Map<String,Object> row) {
+        return yes(row.getOrDefault("can_manage",row.get("can_edit")));
+    }
+
+    static String customerOwnerName(Map<String,Object> row) {
+        String name=text(row.get("owner_name")).trim();
+        return !name.isEmpty()?name:personName(rows(row.get("responsible_people")),id(row.get("owner_id")));
+    }
+
+    static String personName(List<Map<String,Object>> people,long personId) {
+        if (personId<=0) return "";
+        for (var person : people) {
+            if (id(person.get("id"))!=personId) continue;
+            String name=name(person).trim();
+            return name.isEmpty()?text(person.get("username")).trim():name;
+        }
+        return "";
+    }
+
     public static int label(String value){switch(value){case "PERSON":return R.string.crm_person;case "ENTERPRISE":return R.string.crm_enterprise;case "PLANNED":return R.string.crm_planned;case "IN_PROGRESS":return R.string.crm_progress;case "COMPLETED":return R.string.crm_completed;case "CANCELLED":return R.string.crm_cancelled;default:return 0;}}
 }
