@@ -15,6 +15,18 @@ public final class CrmData {
     public static String text(Object raw){return raw==null?"":raw.toString();}
     public static String name(Map<String,Object> row){return text(row.getOrDefault("name",row.getOrDefault("real_name",row.get("username"))));}
 
+    static String mallSavings(Object value) {
+        if (!(value instanceof Number)) return "";
+        return new java.math.BigDecimal(value.toString()).setScale(2,java.math.RoundingMode.HALF_UP).toPlainString();
+    }
+
+    static String mallRemarks(Map<String,Object> member) {
+        String name=text(member.get("real_name")).trim();
+        String notes=text(member.get("notes")).trim();
+        if (name.isEmpty() || name.equals(notes)) return notes;
+        return notes.isEmpty() ? name : name+"；"+notes;
+    }
+
     static boolean canManageCustomer(Map<String,Object> row) {
         return yes(row.getOrDefault("can_manage",row.get("can_edit")));
     }
@@ -22,6 +34,18 @@ public final class CrmData {
     static String customerOwnerName(Map<String,Object> row) {
         String name=text(row.get("owner_name")).trim();
         return !name.isEmpty()?name:personName(rows(row.get("responsible_people")),id(row.get("owner_id")));
+    }
+
+    static List<String> customerResponsibleNames(Map<String, Object> customer) {
+        var people = new TreeMap<Long, String>();
+        for (var person : rows(customer.get("responsible_people"))) {
+            long id = id(person.get("id"));
+            String name = name(person).trim();
+            if (id > 0 && !name.isEmpty()) people.put(id, name);
+        }
+        String previousName = customerOwnerName(customer);
+        if (!previousName.isEmpty()) people.putIfAbsent(id(customer.get("owner_id")), previousName);
+        return List.copyOf(people.values());
     }
 
     static String personName(List<Map<String,Object>> people,long personId) {

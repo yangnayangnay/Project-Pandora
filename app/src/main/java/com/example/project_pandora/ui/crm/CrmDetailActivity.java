@@ -15,12 +15,20 @@ public class CrmDetailActivity extends CrmScreen {
     private Map<String,Object> downloadFile;private boolean uploading;
     private CrmDetailBusinesses businessSection;
     private Bundle businessState;
+    private CrmTimeline timeline;
+    private Bundle timelineState;
+    private long attachmentFollow;
+    private final Map<Integer,Integer> sections=new LinkedHashMap<>();
     private final io.reactivex.rxjava3.disposables.SerialDisposable detailRequest=new io.reactivex.rxjava3.disposables.SerialDisposable();
     private com.google.android.material.button.MaterialButton editAction;
     private final androidx.activity.result.ActivityResultLauncher<String[]> chooseFile=registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),uri->{if(uri!=null)upload(uri);});
     private final androidx.activity.result.ActivityResultLauncher<String> saveFile=registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream"),uri->{if(uri!=null&&downloadFile!=null)download(uri,downloadFile);});
     @Override protected void onCreate(Bundle state){super.onCreate(state);kind=getIntent().getStringExtra("kind");id=getIntent().getLongExtra("id",0);if(state!=null&&state.containsKey("download"))downloadFile=CrmData.map(new Gson().fromJson(state.getString("download"),Map.class));toolbar.setTitle("customers".equals(kind)?R.string.crm_customers:R.string.crm_title);
         if(state!=null)businessState=state.getBundle("crm_business_filters");
+        if(state!=null){
+            timelineState=state.getBundle("timeline");
+            attachmentFollow=state.getLong("attachmentFollow");
+        }
         requests.add(detailRequest);
         body.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this,R.color.color_surface));
         toolbar.inflateMenu(R.menu.menu_crm_reload);toolbar.setOnMenuItemClickListener(item->{if(item.getItemId()==R.id.action_crm_reload){load();return true;}return false;});
@@ -35,10 +43,14 @@ public class CrmDetailActivity extends CrmScreen {
     }
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);if(downloadFile!=null)state.putString("download",new Gson().toJson(downloadFile));
         state.putBundle("crm_business_filters",businessSection==null?businessState:businessSection.state());
+        state.putBundle("timeline",timeline==null?timelineState:timeline.state());
+        state.putLong("attachmentFollow",attachmentFollow);
     }
     @Override protected void onResume(){super.onResume();load();}
     private void load(){
         if(businessSection!=null)businessState=businessSection.state();
+        if(timeline!=null)timelineState=timeline.state();
+        timeline=null;
         businessSection=null;
         detailRequest.set(null);
         body.removeAllViews();
@@ -79,7 +91,16 @@ public class CrmDetailActivity extends CrmScreen {
         });
         detailRequest.set(call(request,raw->{data=CrmData.map(raw);render();restoreReadingPosition();},error->data.clear()));
     }
-    private void edit(String formKind,Map<String,Object> record){Intent intent=new Intent(this,CrmEditActivity.class).putExtra("kind",formKind).putExtra("record",new Gson().toJson(record)).putExtra("parent_id",id).putExtra("context",new Gson().toJson(data));startActivity(intent);}
+    private void edit(String formKind,Map<String,Object> record){
+        var context=new LinkedHashMap<>(data);
+        if(kind.equals("customers")){
+            for(String key:List.of("followups","orders","services","direct_tasks","follow_summary","open_contacts"))context.remove(key);
+            if(record==data)record=context;
+        }
+        startActivity(new Intent(this,CrmEditActivity.class).putExtra("kind",formKind)
+                .putExtra("record",new Gson().toJson(record)).putExtra("parent_id",id)
+                .putExtra("context",new Gson().toJson(context)));
+    }
     private void render(){body.removeAllViews();
         if(kind.equals("customers")){
             showCustomerProfile();
@@ -88,10 +109,10 @@ public class CrmDetailActivity extends CrmScreen {
         toolbar.setTitle(CrmData.name(data).isEmpty()?getString(R.string.crm_title):CrmData.name(data));
         section(R.string.crm_basic_info);if(!kind.equals("employees"))text(getString(R.string.crm_count_id,id),false);
         editAction.setVisibility(CrmData.yes(data.get("can_edit"))?android.view.View.VISIBLE:android.view.View.GONE);
-        if(kind.equals("services")){String[] serviceFields={"occurred_on","status","quantity","membership_name","entitlement_name","notes"};int[] serviceLabels={R.string.crm_date,R.string.crm_status_label,R.string.crm_quantity,R.string.crm_membership,R.string.crm_entitlement,R.string.crm_notes};for(int i=0;i<serviceFields.length;i++){String value=CrmData.text(data.get(serviceFields[i]));if(!value.isEmpty()){int label=CrmData.label(value);text(getString(serviceLabels[i])+"："+(label==0?value:getString(label)),false);}}section(R.string.crm_link_customers);link(CrmData.text(data.get("customer_name")),()->open("customers",CrmData.id(data.get("customer_id"))));if(CrmData.id(data.get("business_id"))>0){section(R.string.crm_business);link(CrmData.text(data.get("business_name")),()->open("businesses",CrmData.id(data.get("business_id"))));}return;}
+        if(kind.equals("services")){String[] serviceFields={"occurred_on","status","quantity","venue","guests","membership_name","entitlement_name","notes"};int[] serviceLabels={R.string.crm_date,R.string.crm_status_label,R.string.crm_quantity,R.string.cf_venue,R.string.cf_guests,R.string.crm_membership,R.string.crm_entitlement,R.string.crm_notes};for(int i=0;i<serviceFields.length;i++){String value=CrmData.text(data.get(serviceFields[i]));if(!value.isEmpty()){int label=CrmData.label(value);text(getString(serviceLabels[i])+"："+(label==0?value:getString(label)),false);}}section(R.string.crm_link_customers);link(CrmData.text(data.get("customer_name")),()->open("customers",CrmData.id(data.get("customer_id"))));return;}
         String[] keys={"kind","status","phone","email","address","source","external_id","starts_on","ends_on","notes","owner_name"};int[] labels={kind.equals("businesses")?R.string.crm_business_kind:R.string.crm_customer_kind,R.string.crm_status_label,R.string.crm_phone,R.string.crm_email,R.string.crm_address,R.string.crm_source,R.string.crm_external,R.string.crm_start,R.string.crm_end,R.string.crm_notes,R.string.crm_owner};
         for(int i=0;i<keys.length;i++){if(kind.equals("contracts")&&List.of("starts_on","ends_on","notes").contains(keys[i]))continue;String value=CrmData.text(data.get(keys[i]));if(keys[i].equals("source")&&value.startsWith("CODEX_CRM_"))value=getString(R.string.crm_manual_source);if(kind.equals("businesses")&&keys[i].equals("owner_name"))continue;if(!value.isEmpty()){int resource=CrmData.label(value);text(getString(labels[i])+"："+(resource==0?value:getString(resource)),false);}}
-        if(kind.equals("businesses")){section(R.string.crm_owner);link(CrmData.text(data.get("owner_name")),()->open("employees",CrmData.id(data.get("owner_id"))));links("customers",R.string.crm_link_customers,"customers");links("participants",R.string.crm_participants,"employees");if(!CrmData.rows(data.get("services")).isEmpty())group("services",R.string.crm_services,false);section(R.string.crm_link_tasks);if(CrmData.yes(data.get("can_edit")))body.addView(button(R.string.crm_create_task,()->startActivity(new Intent(this,com.example.project_pandora.ui.task.TaskCreateActivity.class).putExtra("businessId",id).putExtra("assigneeId",CrmData.id(data.get("owner_id"))))));
+        if(kind.equals("businesses")){section(R.string.crm_owner);link(CrmData.text(data.get("owner_name")),()->open("employees",CrmData.id(data.get("owner_id"))));links("customers",R.string.crm_link_customers,"customers");links("participants",R.string.crm_participants,"employees");section(R.string.crm_link_tasks);if(CrmData.yes(data.get("can_edit")))body.addView(button(R.string.crm_create_task,()->startActivity(new Intent(this,com.example.project_pandora.ui.task.TaskCreateActivity.class).putExtra("businessId",id).putExtra("assigneeId",CrmData.id(data.get("owner_id"))))));
             for(var task:CrmData.rows(data.get("tasks"))) {
                 link(CrmData.name(task),()->startActivity(new Intent(this,com.example.project_pandora.ui.task.TaskDetailActivity.class)
                         .putExtra("taskId",CrmData.id(task.get("id")))));
@@ -134,11 +155,86 @@ public class CrmDetailActivity extends CrmScreen {
             for(var file:attachments)link(getString(R.string.crm_download)+" · "+CrmData.name(file),()->{downloadFile=file;saveFile.launch(CrmData.name(file));});
         }
     }
+    private void jump(int label){
+        int index=sections.getOrDefault(label,0);
+        if(index>=body.getChildCount())return;
+        var scroll=(android.widget.ScrollView)findViewById(R.id.crmPageScroll);
+        scroll.smoothScrollTo(0,index==0?0:body.getTop()+body.getChildAt(index).getTop());
+    }
+
+    private void showPending(){
+        var plans=CrmData.rows(data.get("followups"));
+        plans.removeIf(f->f.get("next_at")==null||f.get("done_at")!=null);
+        plans.sort(Comparator.comparing(f->CrmData.text(f.get("next_at"))));
+        var tasks=CrmData.rows(data.get("direct_tasks"));
+        tasks.removeIf(t->"COMPLETED".equals(t.get("status")));
+        if(plans.isEmpty()&&tasks.isEmpty())return;
+        section(R.string.cf_todo);
+        for(var plan:plans){
+            String date=CrmArchive.display(plan.get("next_at"));
+            int due=CrmArchive.due(plan.get("next_at"),CrmArchive.now());
+            link(getString(R.string.cf_next_plan,due==0?date:getString(due,date),plan.get("author_name"))
+                    +"\n"+CrmData.text(plan.get("next_action")),()->{
+                        if(timeline!=null)timeline.focus(plan);
+                    });
+        }
+        if(!tasks.isEmpty())link(getString(R.string.cf_open_count,tasks.size())+"\n"+CrmData.name(tasks.get(0)),
+                ()->jump(R.string.cf_tasks));
+    }
+
     private void showCustomerProfile() {
+        sections.clear();
+        sections.put(R.string.cf_overview,0);
         CrmProfileCards.customer(body,data,null);
         boolean canManage=CrmData.canManageCustomer(data);
-        if (canManage) showSecondaryOwnerAction();
+        var shortcuts=new com.example.project_pandora.ui.widget.SpacedActionRow(this);
+        if(CrmData.yes(data.get("can_follow")))shortcuts.addView(button(R.string.cf_write,()->edit("followups",Map.of())));
+        String phone=CrmData.text(data.get("phone")).trim();
+        if(!phone.isEmpty()&&CrmData.yes(data.get("can_contact")))shortcuts.addView(secondary(R.string.cf_dial,()->{
+            try{startActivity(new Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",phone,null)));}
+            catch(android.content.ActivityNotFoundException error){Toast.makeText(this,R.string.cf_no_dial,Toast.LENGTH_SHORT).show();}
+        }));
+        if(canManage&&data.get("direct_tasks") instanceof List<?>)shortcuts.addView(secondary(R.string.crm_create_task,this::createCustomerTask));
+        if(shortcuts.getChildCount()>0)body.addView(shortcuts);
+        var nav=new android.widget.HorizontalScrollView(this);
+        nav.setHorizontalScrollBarEnabled(false);
+        var anchors=new android.widget.LinearLayout(this);
+        nav.addView(anchors);body.addView(nav);
+        sections.put(R.string.cf_member,body.getChildCount());
+        if(data.get("mall_member") instanceof Map<?,?>)
+            new CrmMallSection(this,data,this::load,()->{
+                var member=CrmData.map(data.get("mall_member"));
+                edit("banquet",Map.of("member_id",member.get("id"),"revision",member.get("revision")));
+            }).show();
+        group("memberships",R.string.crm_memberships,canManage);
+        showPending();
+        sections.put(R.string.cf_timeline,body.getChildCount());
+        if(data.containsKey("followups")){
+            timeline=new CrmTimeline(this,data,timelineState,this::load,f->edit("followups",f),
+                    followId->{if(!uploading){attachmentFollow=followId;chooseFile.launch(new String[]{"application/pdf","image/png","image/jpeg"});}},
+                    file->{downloadFile=file;saveFile.launch(CrmData.name(file));});
+            timeline.show();
+        }else text(getString(R.string.cf_update_required),false);
+        group("services",R.string.cf_delivery,canManage);
+        sections.put(R.string.cf_tasks,body.getChildCount());
         showCustomerTasks(canManage);
+        sections.put(R.string.cf_details,body.getChildCount());
+        for(int label:sections.keySet()){
+            var params=new android.widget.LinearLayout.LayoutParams(-2,-2);
+            params.setMarginEnd(dp(8));anchors.addView(textAction(label,()->jump(label)),params);
+        }
+        section(R.string.cf_staff_recent);
+        var perPerson=new LinkedHashMap<String,String>();
+        var summary=CrmData.rows(data.get("follow_summary"));
+        for(var person:CrmData.rows(data.get("responsible_people"))){
+            long employee=CrmData.id(person.get("id"));
+            String last=summary.stream().filter(t->CrmData.id(t.get("author_id"))==employee)
+                    .map(t->CrmArchive.display(t.get("last_at"))).findFirst().orElse(getString(R.string.cf_none));
+            String name=CrmData.name(person);
+            perPerson.put(perPerson.containsKey(name)?name+" #"+employee:name,last);
+        }
+        if(!perPerson.isEmpty())CrmProfileCards.fields(body,"",perPerson,null);
+        if(canManage)showCustomerContactsAction();
 
         if (CrmData.yes(data.get("can_edit"))) {
             sectionAction(R.string.crm_customer_profile,R.string.crm_edit,()->edit("customers",data));
@@ -149,10 +245,18 @@ public class CrmDetailActivity extends CrmScreen {
         var fields=new LinkedHashMap<String,String>();
         if (canContact) {
             customerField(fields,R.string.crm_phone,"phone");
+            customerField(fields,R.string.cf_wechat,"wechat");
+            customerField(fields,R.string.cf_city,"city");
+            customerField(fields,R.string.cf_birthday,"birthday");
+            customerField(fields,R.string.cf_company,"company");
+            customerField(fields,R.string.cf_referrer,"referrer");
+            customerField(fields,R.string.cf_preferences,"preferences");
             customerField(fields,R.string.crm_email,"email");
             customerField(fields,R.string.crm_address,"address");
         }
         fields.put(getString(R.string.crm_customer_number),Long.toString(id));
+        customerField(fields,R.string.cf_creator,"creator_name");
+        CrmProfileCards.put(fields,this,R.string.cf_created,CrmArchive.display(data.get("created_at")));
         String source=CrmData.text(data.get("source"));
         CrmProfileCards.put(fields,this,R.string.crm_source,
                 source.startsWith("CODEX_CRM_") ? getString(R.string.crm_manual_source) : source);
@@ -169,15 +273,14 @@ public class CrmDetailActivity extends CrmScreen {
         } else {
             text(getString(R.string.crm_contact_hidden),false);
         }
-        group("memberships",R.string.crm_memberships,canManage);
-        group("entitlements",R.string.crm_entitlements,false);
+
     }
 
     private void customerField(Map<String,String> fields,int label,String key) {
         CrmProfileCards.put(fields,this,label,CrmData.text(data.get(key)));
     }
 
-    private void showSecondaryOwnerAction() {
+    private void showCustomerContactsAction() {
         boolean supported=data.get("collaborator_ids") instanceof List<?>;
         int label=supported && !((List<?>)data.get("collaborator_ids")).isEmpty()
                 ? R.string.crm_manage_collaborators : R.string.crm_add_collaborator;
@@ -212,6 +315,9 @@ public class CrmDetailActivity extends CrmScreen {
         if (tasks.isEmpty()) text(getString(R.string.crm_no_linked_tasks),false);
         for (var task : tasks) {
             var fields=new LinkedHashMap<String,String>();
+            CrmProfileCards.put(fields,this,R.string.cf_task_people,CrmData.text(task.get("assignee_names")));
+            CrmProfileCards.put(fields,this,R.string.cf_deadline,CrmArchive.display(task.get("end_time")));
+            fields.put(getString(R.string.cf_origin),getString(CrmData.yes(task.get("from_followup"))?R.string.cf_follow_origin:R.string.cf_manual_origin));
             CrmProfileCards.put(fields,this,R.string.crm_task_status,
                     CrmProfileCards.label(this,CrmData.text(task.get("status"))));
             CrmProfileCards.fields(body,CrmData.name(task),fields,()->startActivity(
@@ -231,7 +337,6 @@ public class CrmDetailActivity extends CrmScreen {
         startActivity(new Intent(this,com.example.project_pandora.ui.task.TaskCreateActivity.class)
                 .putExtra("customerId",id)
                 .putExtra("customerName",CrmData.name(data))
-                .putExtra("customerLeadId",lead)
                 .putExtra("customerResponsibleIds",team.stream().mapToLong(Long::longValue).toArray()));
     }
 
@@ -274,6 +379,9 @@ public class CrmDetailActivity extends CrmScreen {
             fields.put(getString(fieldLabel),resource==0?value:getString(resource));
         }
         if(key.equals("services")){
+            CrmProfileCards.put(fields,this,R.string.cf_recorded,CrmData.text(row.get("recorded_by")));
+            CrmProfileCards.put(fields,this,R.string.cf_venue,CrmData.text(row.get("venue")));
+            if(row.get("guests")!=null)fields.put(getString(R.string.cf_guests),Long.toString(CrmData.id(row.get("guests"))));
             for(String name:List.of("membership_name","entitlement_name")){
                 String value=CrmData.text(row.get(name));
                 if(!value.isEmpty())fields.put(getString(name.equals("membership_name")?R.string.crm_membership:R.string.crm_entitlement),value);
@@ -289,13 +397,13 @@ public class CrmDetailActivity extends CrmScreen {
         }
     }
 
-    private void upload(Uri uri){uploading=true;status.setText(R.string.crm_loading);
+    private void upload(Uri uri){String uploadPath=attachmentFollow>0?"crm/followups/"+attachmentFollow+"/attachments":"crm/contracts/"+id+"/attachments";uploading=true;status.setText(R.string.crm_loading);
         requests.add(io.reactivex.rxjava3.core.Observable.fromCallable(()->{
             byte[] bytes;try(var input=getContentResolver().openInputStream(uri);var output=new java.io.ByteArrayOutputStream()){
                 byte[] chunk=new byte[8192];int count;while((count=input.read(chunk))!=-1){if(output.size()+count>5*1024*1024)throw new java.io.IOException(getString(R.string.crm_file_large));output.write(chunk,0,count);}bytes=output.toByteArray();}
             String name="attachment";try(var cursor=getContentResolver().query(uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){if(cursor!=null&&cursor.moveToFirst())name=cursor.getString(0);}
             return MultipartBody.Part.createFormData("file",name,RequestBody.create(MediaType.parse("application/octet-stream"),bytes));
-        }).subscribeOn(Schedulers.io()).flatMap(part->api.upload("crm/contracts/"+id+"/attachments",part)).observeOn(AndroidSchedulers.mainThread()).subscribe(response->{uploading=false;if(response.isSuccess())load();else status.setText(getString(R.string.crm_save_error,response.getMessage()));},error->{uploading=false;status.setText(getString(R.string.crm_save_error,error.getMessage()));}));
+        }).subscribeOn(Schedulers.io()).flatMap(part->api.upload(uploadPath,part)).observeOn(AndroidSchedulers.mainThread()).subscribe(response->{uploading=false;if(response.isSuccess())load();else status.setText(getString(R.string.crm_save_error,response.getMessage()));},error->{uploading=false;status.setText(getString(R.string.crm_save_error,error.getMessage()));}));
     }
-    private void download(Uri uri,Map<String,Object> file){requests.add(api.download("crm/attachments/"+CrmData.id(file.get("id"))).subscribeOn(Schedulers.io()).map(response->{try(response;var output=getContentResolver().openOutputStream(uri)){if(output==null)throw new java.io.IOException();byte[] bytes=new byte[8192];int read;while((read=response.byteStream().read(bytes))!=-1)output.write(bytes,0,read);}return true;}).observeOn(AndroidSchedulers.mainThread()).subscribe(ok->Toast.makeText(this,R.string.crm_file_saved,Toast.LENGTH_SHORT).show(),error->status.setText(getString(R.string.crm_error,error.getMessage()))));}
+    private void download(Uri uri,Map<String,Object> file){requests.add(api.download((file.containsKey("followup_id")?"crm/followup-attachments/":"crm/attachments/")+CrmData.id(file.get("id"))).subscribeOn(Schedulers.io()).map(response->{try(response;var output=getContentResolver().openOutputStream(uri)){if(output==null)throw new java.io.IOException();byte[] bytes=new byte[8192];int read;while((read=response.byteStream().read(bytes))!=-1)output.write(bytes,0,read);}return true;}).observeOn(AndroidSchedulers.mainThread()).subscribe(ok->Toast.makeText(this,R.string.crm_file_saved,Toast.LENGTH_SHORT).show(),error->status.setText(getString(R.string.crm_error,error.getMessage()))));}
 }

@@ -3,6 +3,11 @@ import org.junit.Test;
 import java.util.*;
 import static org.junit.Assert.*;
 public class CrmFormsTest {
+    @Test public void serviceFormDropsLegacyBusinessAndKeepsMembership() {
+        assertFalse(CrmForms.fields("services").stream().anyMatch(f->f.key.equals("business_id")));
+        assertEquals(Map.of("membership_id",4,"entitlement_id",7),
+                CrmForms.payload("services",Map.of("business_id",1,"membership_id",4,"entitlement_id",7)));
+    }
     @Test public void legacyCustomerNameUsesTheActualOwnerId() {
         var legacy=Map.<String,Object>of("owner_id",7.0,"can_edit",true);
         assertTrue(CrmData.customerOwnerName(legacy).isEmpty());
@@ -18,6 +23,13 @@ public class CrmFormsTest {
         assertTrue(CrmData.canManageCustomer(Map.of("can_manage",true,"can_edit",false)));
         assertFalse(CrmData.canManageCustomer(Map.of("can_manage",false,"can_edit",true)));
         assertFalse(CrmData.canManageCustomer(Map.of("owner_id",7L)));
+    }
+
+    @Test public void customerResponsibleNamesListAllAssignedPeopleWithoutPrioritizingTheOriginalOwner() {
+        var assigned = List.of(Map.of("id", 7L, "name", "王文"), Map.of("id", 3L, "name", "陈雨"));
+        assertEquals(List.of("陈雨", "王文"), CrmData.customerResponsibleNames(
+                Map.of("owner_id", 7L, "owner_name", "王文", "responsible_people", assigned)));
+        assertEquals(List.of("王文"), CrmData.customerResponsibleNames(Map.of("owner_id", 7L, "owner_name", "王文")));
     }
     @Test public void outgoingBusinessKeepsIndependentMultiRelationsButOmitsServerFlags(){var values=new HashMap<String,Object>();values.put("customer_ids",List.of(1,2));values.put("participant_ids",List.of(3,4));values.put("revision",2);values.put("can_edit",true);var result=CrmForms.payload("businesses",values);assertEquals(List.of(1,2),result.get("customer_ids"));assertEquals(List.of(3,4),result.get("participant_ids"));assertFalse(result.containsKey("can_edit"));}
     @Test public void businessIdentityCannotChangeActualRole(){assertFalse(CrmForms.payload("employees",Map.of("duties","接待","business_identity","资源合伙人","role","ADMIN")).containsKey("role"));}

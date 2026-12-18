@@ -11,8 +11,8 @@ import androidx.core.view.ViewCompat;
 import com.example.project_pandora.R;
 import com.google.android.material.card.MaterialCardView;
 import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 final class CrmProfileCards {
     private CrmProfileCards() {}
@@ -22,6 +22,27 @@ final class CrmProfileCards {
         String category = CrmData.text(row.get("kind"));
         boolean enterprise = category.equals("ENTERPRISE");
         var fields = customerResponsibilities(context,row);
+        if(open==null && CrmData.yes(row.get("can_contact")))
+            put(fields,context,R.string.crm_phone,CrmData.text(row.get("phone")));
+        put(fields,context,R.string.cf_tags,CrmArchive.tags(row,open==null?Integer.MAX_VALUE:3));
+        var now=CrmArchive.now();
+        if(row.containsKey("follow_summary")){
+            String last=CrmArchive.display(row.get("last_follow"));
+            fields.put(context.getString(R.string.cf_recent),last.isEmpty()?context.getString(R.string.cf_none)
+                    :last+"  "+CrmData.text(row.get("last_channel")));
+            String next=CrmArchive.display(row.get("next_follow"));
+            int due=CrmArchive.due(row.get("next_follow"),now);
+            put(fields,context,R.string.cf_next,due==0?next:context.getString(due,next));
+        }
+        if(open!=null && CrmData.yes(row.get("mall_linked"))){
+            int state=CrmArchive.expiry(row.get("mall_expiry"),now.toLocalDate(),
+                    (int)CrmData.id(row.getOrDefault("_expiry_days",30)));
+            var status=new ArrayList<String>();
+            if(state!=0)status.add(context.getString(state,row.get("mall_expiry")));
+            if(CrmArchive.knownBanquet(row.get("banquet_used")))
+                status.add(context.getString(CrmData.yes(row.get("banquet_used"))?R.string.cf_used:R.string.cf_unused));
+            put(fields,context,R.string.crm_mall_member,String.join("　",status));
+        }
         View card = add(parent, CrmData.name(row), label(context, category),
                 color(context, enterprise ? R.color.color_success_surface : R.color.color_accent_soft),
                 color(context, enterprise ? R.color.color_success : R.color.color_accent), fields, open);
@@ -32,26 +53,14 @@ final class CrmProfileCards {
     }
 
     static String responsiblePeople(Map<String, Object> row) {
-        String team = CrmData.rows(row.get("responsible_people")).stream()
-                .map(CrmData::name).filter(name -> !name.trim().isEmpty()).collect(Collectors.joining("、"));
-        return team.isEmpty() ? CrmData.text(row.get("owner_name")) : team;
+        return String.join("、", CrmData.customerResponsibleNames(row));
     }
 
     private static Map<String, String> customerResponsibilities(Context context, Map<String, Object> row) {
-        long owner = CrmData.id(row.get("owner_id"));
-        String lead = CrmData.customerOwnerName(row);
-        var secondary = new java.util.StringJoiner("、");
-        for (var person : CrmData.rows(row.get("responsible_people"))) {
-            String name = CrmData.name(person);
-            if (name.trim().isEmpty()) continue;
-            if (CrmData.id(person.get("id")) != owner) {
-                secondary.add(name);
-            }
-        }
+        String people = responsiblePeople(row);
         var fields = new LinkedHashMap<String, String>();
-        fields.put(context.getString(R.string.crm_customer_lead),
-                lead.isEmpty() ? context.getString(owner>0?R.string.crm_owner_name_unavailable:R.string.crm_unregistered) : lead);
-        put(fields, context, R.string.crm_collaborators, secondary.toString());
+        fields.put(context.getString(R.string.crm_customer_responsible),
+                people.isEmpty() ? context.getString(R.string.crm_unregistered) : people);
         return fields;
     }
 
@@ -144,6 +153,15 @@ final class CrmProfileCards {
             TextView content = new TextView(context);
             content.setTextAppearance(R.style.TextAppearance_Pandora_RecordMeta);
             content.setTextColor(color(context, R.color.color_text_primary));
+            if(label.equals(context.getString(R.string.cf_next))){
+                if(value.startsWith(context.getString(R.string.cf_overdue,"")))content.setTextColor(color(context,R.color.color_error));
+                if(value.startsWith(context.getString(R.string.cf_due,"")))content.setTextColor(color(context,R.color.cf_today_ink));
+            }
+            if(label.equals(context.getString(R.string.crm_mall_member))){
+                if(value.startsWith(context.getString(R.string.cf_soon,"")))content.setTextColor(color(context,R.color.color_warning));
+                if(value.startsWith(context.getString(R.string.cf_valid,"")))content.setTextColor(color(context,R.color.color_success));
+                if(value.startsWith(context.getString(R.string.cf_expired,"")))content.setTextColor(color(context,R.color.color_text_secondary));
+            }
             content.setText(value);
             addView(content, valueParams);
             ViewCompat.setScreenReaderFocusable(this, true);

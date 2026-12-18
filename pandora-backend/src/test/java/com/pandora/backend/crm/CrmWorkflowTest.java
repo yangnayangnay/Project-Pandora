@@ -132,13 +132,30 @@ class CrmWorkflowTest {
         assertEquals("管理员修改",crm.contract(1,second,Map.of("employee_id",5,"name","管理员修改","revision",0)).get("name"));
         db.update("UPDATE users SET deleted=1 WHERE id=4");assertThrows(BusinessException.class,()->crm.contracts(4));
     }
-    @Test void serviceDetailRequiresBothItsCustomerAndLinkedBusinessScope(){
-        long customer=customer(2,"服务客户"),business=business(2,business(2,List.of(customer),List.of(3L)));
-        long service=tx.execute(t->((Number)crm.addCustomerRecord(2,customer,"services",Map.of("name","活动接待","business_id",business,"status","COMPLETED","occurred_on","2026-12-01")).get("id")).longValue());
+    @Test void serviceAccessFollowsCustomerOnlyAndLegacyLinksAreClearedOnce(){
+        long customer=customer(2,"服务客户"), business=business(2,business(2,List.of(customer),List.of(3L)));
+        var form=new HashMap<String,Object>(Map.of("name","活动接待","status","COMPLETED",
+                "occurred_on","2026-12-01","quantity",2,"notes","保留履约说明","business_id",business));
+        assertThrows(BusinessException.class,()->tx.execute(t->crm.addCustomerRecord(2,customer,"services",form)));
+        form.remove("business_id");
+        long service=CrmService.number(tx.execute(t->crm.addCustomerRecord(2,customer,"services",form)).get("id"));
+        var original=db.queryForMap("SELECT * FROM crm_services WHERE id=?",service);
+        assertNull(original.get("business_id"));
+        db.update("UPDATE crm_services SET business_id=? WHERE id=?",business,service);
+        db.update("DELETE FROM crm_migrations WHERE version=10");
+        migration.afterPropertiesSet();
+        migration.afterPropertiesSet();
+        assertEquals(original,db.queryForMap("SELECT * FROM crm_services WHERE id=?",service));
+        assertFalse(crm.business(2,business).containsKey("services"));
         assertThrows(BusinessException.class,()->crm.serviceDetail(3,service));
         grant("CUSTOMER",customer,3,"READ");
-        assertEquals("活动接待",crm.serviceDetail(3,service).get("name"));assertEquals("服务客户",crm.serviceDetail(3,service).get("customer_name"));assertThrows(BusinessException.class,()->crm.serviceDetail(4,service));
-        db.update("DELETE FROM crm_participants WHERE business_id=?",business);assertThrows(BusinessException.class,()->crm.serviceDetail(3,service));
+        db.update("DELETE FROM crm_participants WHERE business_id=?",business);
+        var detail=crm.serviceDetail(3,service);
+        assertEquals("活动接待",detail.get("name"));
+        assertEquals("服务客户",detail.get("customer_name"));
+        assertFalse(detail.containsKey("business_id")||detail.containsKey("business_name"));
+        var summary=(Map<?,?>)((List<?>)crm.customer(3,customer).get("services")).get(0);
+        assertFalse(summary.containsKey("business_id"));
     }
     @Test void preparedBusinessTasksUseOriginalExemptionAndAreLinkedAtomically(){
         db.update("UPDATE users SET role='FOUNDER' WHERE id=2");crm.setTaskChanges(changes());var payload=business(2,List.of(),List.of(3L));payload.put("new_tasks",List.of(Map.of("name","随业务新建","content","准备接待","assigneeIds",List.of(2L))));
@@ -292,7 +309,7 @@ class CrmWorkflowTest {
     @Test void additiveMigrationIsRepeatableAndPreservesPersonnelPasswordsAndHistoricalWork(){
         db.update("INSERT INTO tasks(id,name,status,assignee_id,dispatcher_id) VALUES(100,'旧任务','IN_PROGRESS',2,4)");
         migration.afterPropertiesSet();new ResourceDatabasePopulator(new FileSystemResource("src/main/resources/db/crm_v1.sql")).execute(db.getDataSource());
-        assertEquals("keep-a",db.queryForObject("SELECT password_hash FROM users WHERE id=2",String.class));assertEquals("旧任务",db.queryForObject("SELECT name FROM tasks WHERE id=100",String.class));assertEquals(7,db.queryForObject("SELECT COUNT(*) FROM crm_migrations",Integer.class));
+        assertEquals("keep-a",db.queryForObject("SELECT password_hash FROM users WHERE id=2",String.class));assertEquals("旧任务",db.queryForObject("SELECT name FROM tasks WHERE id=100",String.class));assertEquals(10,db.queryForObject("SELECT COUNT(*) FROM crm_migrations",Integer.class));
     }
     @Test void administratorLacksImplicitAccessAndFounderReadsSubordinateRecordsWithoutContactFields(){
         long id=customer(2,"甲企业");assertTrue(crm.customers(1,"",null).isEmpty());assertEquals(1, crm.customers(4,"",null).size());assertFalse(crm.customer(4,id).containsKey("phone"));
@@ -376,6 +393,152 @@ class CrmWorkflowTest {
         assertThrows(BusinessException.class,()->crm.grant(2,Map.of("resource_type","EMPLOYEE","resource_id",2,"user_id",2,"permission","CONTRACT_EDIT")));
         assertThrows(BusinessException.class,()->crm.grant(1,Map.of("resource_type","BUSINESS","resource_id",99,"user_id",2,"permission","CONTACT")));
     }
+    @Test void followUpTaskBecomesVisibleOnlyAfterOriginalApproval(){
+        db.update("UPDATE users SET role='DEPT_HEAD' WHERE id=2");
+        db.update("INSERT INTO user_hierarchy(superior_id,subordinate_id) VALUES(4,2)");
+        var tasks=changes();
+        crm.setTaskChanges(tasks);
+        long customer=customer(2,"申请流程");
+        var payload=Map.<String,Object>of("occurred_at","2025-06-21T12:31","channel","微信沟通",
+                "content","确认宴请需求","new_task",Map.of("name","预订场地","content","核对时间","assigneeIds",List.of(2L)));
+        var response=tx.execute(t->crm.follow(2,customer,null,payload));
+        var submission=(Map<?,?>)((List<?>)response.get("task_submissions")).get(0);
+        long request=CrmService.number(submission.get("requestId"));
+        var pending=crm.customer(2,customer);
+        assertEquals(List.of(),pending.get("direct_tasks"));
+        assertTrue(pending.get("followups").toString().contains("PENDING"));
+        db.update("UPDATE crm_customers SET archived=1 WHERE id=?",customer);
+        assertThrows(BusinessException.class,()->tx.execute(t->tasks.decide(4,request,true,null)));
+        db.update("UPDATE crm_customers SET archived=0 WHERE id=?",customer);
+        tx.execute(t->tasks.decide(4,request,true,null));
+        var approved=crm.customer(2,customer);
+        assertTrue(approved.get("followups").toString().contains("预订场地"));
+        assertEquals(1,((List<?>)approved.get("direct_tasks")).size());
+    }
+
+    @Test void banquetUsageIsIndependentAuditedAndCorrectableWithoutLosingServiceHistory(){
+        long customer=customer(2,"宴请测试");
+        db.update("""
+                INSERT INTO crm_mall_members(id,source,member_no,owner_id,customer_id,nickname,saved_amount)
+                VALUES(99,'shop','B99',2,?,'独立昵称',3680)
+                """,customer);
+        db.update("INSERT INTO crm_orders(mall_member_id,source,external_id,order_amount,paid_amount) VALUES(99,'shop','B100',10000,10000)");
+        assertEquals(1,crm.customers(2,"独立昵称","").size());
+        assertTrue(crm.customers(3,"独立昵称","").isEmpty());
+        assertNull(crm.customer(2,customer).get("banquet_used"));
+        var use=Map.<String,Object>of("member_id",99,"revision",0,"used",true,"occurred_on","2025-01-01",
+                "venue","宴会厅","guests",10,"notes","实际交付");
+        assertThrows(BusinessException.class,()->tx.executeWithoutResult(s->crm.banquet(3,customer,use)));
+        var invalid=new HashMap<>(use);
+        invalid.put("guests",11);
+        assertThrows(BusinessException.class,()->tx.executeWithoutResult(s->crm.banquet(2,customer,invalid)));
+        invalid.put("guests",10);invalid.put("saved_amount",0);
+        assertThrows(BusinessException.class,()->tx.executeWithoutResult(s->crm.banquet(2,customer,invalid)));
+        tx.executeWithoutResult(s->crm.banquet(2,customer,use));
+        assertEquals(true,crm.customer(2,customer).get("banquet_used"));
+        assertThrows(BusinessException.class,()->tx.executeWithoutResult(s->crm.banquet(2,customer,use)));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM crm_services WHERE guests=10 AND status='COMPLETED'",Integer.class));
+        tx.executeWithoutResult(s->crm.banquet(2,customer,Map.of("member_id",99,"revision",1,"used",false)));
+        assertEquals(false,crm.customer(2,customer).get("banquet_used"));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM crm_services WHERE guests=10 AND status='CANCELLED'",Integer.class));
+        assertEquals(3680,db.queryForObject("SELECT saved_amount FROM crm_mall_members WHERE id=99",Integer.class));
+        assertEquals(10000,db.queryForObject("SELECT paid_amount FROM crm_orders WHERE mall_member_id=99",Integer.class));
+        assertEquals("3680.00",crm.exportableOrders(2,"",null,null).rows().get(0).saved().toPlainString());
+    }
+
+    @Test void onlyScopedAuthorsCanManageFollowupsAndFilesWhileColleaguesSeeTheHistory() throws Exception {
+        long customer=customer(2,"协同跟进");
+        long other=customer(3,"不同企业");
+        tx.executeWithoutResult(t->crm.saveCustomerCollaborators(2,customer,Map.of("collaborator_ids",List.of(3),"revision",0)));
+        long contact=CrmService.number(crm.addCustomerRecord(3,other,"contacts",Map.of("name","其他联系人")).get("id"));
+        var entry=new HashMap<String,Object>(Map.of("occurred_at","2025-01-01T10:34","channel","微信沟通",
+                "content","预约场地","next_at","2025-01-04T10:00","next_action","核对人数"));
+        grant("CUSTOMER",customer,5,"READ");
+        assertThrows(BusinessException.class,()->crm.follow(5,customer,null,entry));
+        entry.put("contact_id",contact);
+        assertThrows(BusinessException.class,()->crm.follow(2,customer,null,entry));
+        entry.remove("contact_id");
+        entry.put("author_id",2);
+        assertThrows(BusinessException.class,()->crm.follow(3,customer,null,entry));
+        entry.remove("author_id");
+        long follow=CrmService.number(tx.execute(t->crm.follow(3,customer,null,entry)).get("id"));
+        var file=new MockMultipartFile("file","沟通.pdf","application/pdf","%PDF-test".getBytes());
+        long fid=CrmService.number(files.uploadFollow(3,follow,file).get("id"));
+        assertThrows(BusinessException.class,()->files.uploadFollow(2,follow,file));
+        assertThrows(BusinessException.class,()->files.followInfo(1,fid));
+        assertEquals("%PDF-test",new String(files.resource(files.followInfo(2,fid)).getInputStream().readAllBytes()));
+        entry.put("revision",0);entry.put("content","改为八位");entry.put("outcome","已参加活动");
+        assertThrows(BusinessException.class,()->crm.follow(2,customer,follow,entry));
+        tx.executeWithoutResult(t->crm.follow(3,customer,follow,entry));
+        assertThrows(BusinessException.class,()->tx.executeWithoutResult(t->crm.follow(3,customer,follow,entry)));
+        assertEquals("预约场地",crm.followHistory(2,customer,follow).get(0).get("content"));
+        var earlier=Map.<String,Object>of("occurred_at","2024-12-31T11:10","channel","电话沟通","content","确认需求",
+                "next_at","2025-01-03T10:00","next_action","发邀请");
+        long second=CrmService.number(crm.follow(2,customer,null,earlier).get("id"));
+        var detail=crm.customer(2,customer);
+        assertEquals("2025-01-01T10:34",detail.get("last_follow"));
+        assertEquals("2025-01-03T10:00",detail.get("next_follow"));
+        assertEquals(2,((List<?>)detail.get("follow_summary")).size());
+        tx.executeWithoutResult(t->crm.completeFollow(2,customer,second,Map.of("revision",0)));
+        assertEquals("2025-01-04T10:00",crm.customer(2,customer).get("next_follow"));
+        assertThrows(BusinessException.class,()->tx.executeWithoutResult(t->crm.completeFollow(2,customer,second,Map.of("revision",1))));
+        tx.executeWithoutResult(t->crm.saveCustomerCollaborators(2,customer,Map.of("collaborator_ids",List.of(),"revision",1)));
+        assertThrows(BusinessException.class,()->files.followInfo(3,fid));
+        assertThrows(BusinessException.class,()->crm.follow(3,customer,null,entry));
+        assertTrue(crm.customer(2,customer).get("followups").toString().contains("改为八位"));
+    }
+
+    @Test void directoryTagsRespectAdminCatalogAndPrivatePreferences(){
+        assertThrows(BusinessException.class,()->crm.configureTag(2,Map.of("name","重点客户")));
+        crm.configureTag(1,Map.of("name","重点客户"));
+        long tag=CrmService.number(crm.customerTags(2).get(0).get("id"));
+        var form=customer("客户标签测试");
+        form.put("tag_ids",List.of(tag));form.put("birthday","1999-12-01");
+        form.put("wechat","hidden-value");form.put("preferences","私密偏好");
+        long id=CrmService.number(crm.saveCustomer(2,null,form).get("id"));
+        grant("CUSTOMER",id,3,"READ");
+        var row=crm.customer(3,id);
+        assertTrue(row.get("tags").toString().contains("重点客户"));
+        assertFalse(row.toString().contains("hidden-value"));assertFalse(row.containsKey("preferences"));
+        crm.configureTag(1,Map.of("id",tag,"enabled",false));
+        form.put("name","停用后新建");form.remove("phone");form.remove("email");
+        assertThrows(BusinessException.class,()->tx.execute(t->crm.saveCustomer(2,null,form)));
+        assertEquals(1,crm.customers(2,"","").size());
+    }
+
+    @Test void linkedMembersFollowCustomerScopeAndDoNotLeakThroughFormerMemberPermissions() {
+        long customer=customer(2,"关联客户");
+        db.update("INSERT INTO crm_mall_members(id,source,member_no,owner_id,notes,nickname) VALUES(81,'shop','M-81',2,'私密备注','可见昵称')");
+        db.update("INSERT INTO crm_orders(mall_member_id,source,external_id,recipient,recipient_phone,recipient_address) VALUES(81,'shop','O-81','收货人','000111','真实地址')");
+        grant("MALL_MEMBER",81,3,"ORDER");
+        grant("MALL_MEMBER",81,3,"CONTACT");
+        assertEquals(0,crm.exportableOrders(3,"",null,null).personCount());
+        tx.executeWithoutResult(t->crm.linkMallMember(2,customer,Map.of("member_id",81,"revision",0,"member_revision",0)));
+        tx.executeWithoutResult(t->crm.saveCustomerCollaborators(2,customer,Map.of("collaborator_ids",List.of(3L),"revision",1)));
+        assertEquals(1,crm.exportableOrders(3,"",null,null).orderCount());
+        assertTrue(((List<?>)crm.customer(3,customer).get("orders")).isEmpty());
+        grant("CUSTOMER",customer,5,"READ");
+        grant("CUSTOMER",customer,5,"ORDER");
+        assertEquals(0,crm.exportableOrders(5,"",null,2L).personCount());
+        grant("CUSTOMER",customer,3,"ORDER");
+        var detail=crm.customer(3,customer);
+        assertFalse(detail.get("mall_member").toString().contains("私密备注"));
+        assertTrue(detail.get("mall_member").toString().contains("可见昵称"));
+        assertFalse(detail.get("orders").toString().contains("收货人"));
+        var row=crm.exportableOrders(3,"",null,null).rows().get(0);
+        assertEquals("O-81",row.orderNumber());
+        assertEquals("收货人",row.recipient());
+        assertEquals("000111",row.recipientPhone());
+        assertEquals("真实地址",row.recipientAddress());
+        assertTrue(row.remarks().contains("私密备注"));
+        assertEquals(row,crm.exportableOrders(4,"",null,null).rows().get(0));
+        grant("CUSTOMER",customer,3,"CONTACT");
+        assertEquals("收货人",crm.exportableOrders(3,"",null,null).rows().get(0).recipient());
+        db.update("UPDATE crm_customers SET archived=1 WHERE id=?",customer);
+        assertEquals(0,crm.exportableOrders(2,"",null,null).personCount());
+        assertEquals(0,crm.exportableOrders(4,"",null,null).personCount());
+    }
+
     @Test void orderFieldsRequireIndependentGrantAndNoFakeSynchronizationIsReported(){
         long id=customer(2,"甲企业");db.update("INSERT INTO crm_orders(customer_id,source,external_id,order_amount) VALUES(?,'shop','O-1',100)",id);
         assertTrue(((List<?>)crm.customer(2,id).get("orders")).isEmpty());grant("CUSTOMER",id,2,"ORDER");assertEquals(1,((List<?>)crm.customer(2,id).get("orders")).size());assertEquals("NOT_CONNECTED",crm.customer(2,id).get("order_connection"));
@@ -505,10 +668,11 @@ class CrmWorkflowTest {
         assertTrue(Collections.disjoint(((Map<?,?>)personContracts.get(0)).keySet(),parties.keySet()));
         assertEquals("员工甲",summary.get("employee_name"));
     }
-    @Test void employeeServiceHistoryIsFilteredByTheCallersCustomerAndBusinessPermissions(){
+    @Test void employeeServiceHistoryIsLimitedToRecorderAndCustomerScope(){
         long customer=customer(2,"甲企业"),business=business(2,business(2,List.of(customer),List.of(3L)));
-        tx.execute(s->crm.addCustomerRecord(2,customer,"services",Map.of("name","服务交付","business_id",business,"occurred_on","2026-12-01","status","COMPLETED","quantity",1)));
+        tx.execute(s->crm.addCustomerRecord(2,customer,"services",Map.of("name","服务交付","occurred_on","2026-12-01","status","COMPLETED","quantity",1)));
         assertTrue(((List<?>)crm.employeeDetail(3,2).get("services")).isEmpty());
+        assertTrue(((List<?>)crm.employeeDetail(2,3).get("services")).isEmpty());
         grant("CUSTOMER",customer,3,"READ");
         assertEquals(1,((List<?>)crm.employeeDetail(3,2).get("services")).size());assertTrue(((List<?>)crm.employeeDetail(5,2).get("services")).isEmpty());
     }

@@ -67,14 +67,14 @@
           <el-descriptions-item label="档案编号">{{ detail.id }}</el-descriptions-item>
         </el-descriptions>
       </template>
-      <template v-if="detailKind==='businesses' && detail.id"><h3>主要负责人</h3><RecordLinks :records="[{id:detail.owner_id,real_name:detail.owner_name,username:meta.people.find(p=>p.id===detail.owner_id)?.username}]" employee @open="openEmployee"/><h3>关联客户</h3><RecordLinks :records="detail.customers" names-only /><h3>参与员工</h3><RecordLinks :records="detail.participants" employee @open="openEmployee" /><h3>服务交付记录</h3><ServiceRecords :records="detail.services" @open="id=>open('services',id)"/><div class="group-title"><h3>关联任务（本人可见）</h3><el-button v-if="detail.can_edit" type="primary" @click="()=>{editingTask=null;taskFormVisible=true}">创建任务并关联</el-button></div><el-table :data="detail.tasks||[]" empty-text="没有你可查看的关联任务"><el-table-column prop="id" label="编号" /><el-table-column prop="name" label="名称" /><el-table-column label="操作"><template #default="{row}"><el-button text type="primary" @click="openTask(row.id)">查看任务</el-button></template></el-table-column></el-table></template>
-      <template v-if="detailKind==='employees' && detail.person"><el-descriptions v-if="detail.can_read_profile || detail.archived_employment" :column="2" border><el-descriptions-item label="入职日期">{{ employeeDates.hired_on || '未登记' }}</el-descriptions-item><el-descriptions-item label="离职日期">{{ employeeDates.left_on || '未登记' }}</el-descriptions-item></el-descriptions><h3>岗位职责与业务身份</h3><p>{{ detail.profile?.[0]?.duties||'暂无可查看职责' }}</p><p>{{ detail.profile?.[0]?.business_identity }}</p><h3>负责或参与的业务（当前可见范围）</h3><AssociatedBusinesses :key="`${detailKind}-${detailId}`" :records="detail.businesses||[]" :types="meta.business_type_catalog||[]" :customers="detailCustomers" :tasks="detailTasks" @open="id=>open('businesses',id)"/><h3>参与的服务记录（当前可见范围）</h3><ServiceRecords :records="detail.services" @open="id=>open('services',id)"/><div class="group-title"><h3>合同档案</h3><el-button v-if="detail.can_contract_create" type="primary" @click="edit('contracts',{employee_id:detail.person.id})">新增合同</el-button></div><el-table :data="detail.contracts || []" empty-text="暂无可查看的合同">
+      <template v-if="detailKind==='businesses' && detail.id"><h3>主要负责人</h3><RecordLinks :records="[{id:detail.owner_id,real_name:detail.owner_name,username:meta.people.find(p=>p.id===detail.owner_id)?.username}]" employee @open="openEmployee"/><h3>关联客户</h3><RecordLinks :records="detail.customers" names-only /><h3>参与员工</h3><RecordLinks :records="detail.participants" employee @open="openEmployee" /><div class="group-title"><h3>关联任务（本人可见）</h3><el-button v-if="detail.can_edit" type="primary" @click="()=>{editingTask=null;taskFormVisible=true}">创建任务并关联</el-button></div><el-table :data="detail.tasks||[]" empty-text="没有你可查看的关联任务"><el-table-column prop="id" label="编号" /><el-table-column prop="name" label="名称" /><el-table-column label="操作"><template #default="{row}"><el-button text type="primary" @click="openTask(row.id)">查看任务</el-button></template></el-table-column></el-table></template>
+      <template v-if="detailKind==='employees' && detail.person"><el-descriptions v-if="detail.can_read_profile || detail.archived_employment" :column="2" border><el-descriptions-item label="入职日期">{{ employeeDates.hired_on || '未登记' }}</el-descriptions-item><el-descriptions-item label="离职日期">{{ employeeDates.left_on || '未登记' }}</el-descriptions-item></el-descriptions><h3>岗位职责与业务身份</h3><p>{{ detail.profile?.[0]?.duties||'暂无可查看职责' }}</p><p>{{ detail.profile?.[0]?.business_identity }}</p><h3>负责或参与的业务（当前可见范围）</h3><AssociatedBusinesses :key="`${detailKind}-${detailId}`" :records="detail.businesses||[]" :types="meta.business_type_catalog||[]" :customers="detailCustomers" :tasks="detailTasks" @open="id=>open('businesses',id)"/><h3>登记的服务记录（当前可见范围）</h3><ServiceRecords :records="detail.services" @open="id=>open('services',id)"/><div class="group-title"><h3>合同档案</h3><el-button v-if="detail.can_contract_create" type="primary" @click="edit('contracts',{employee_id:detail.person.id})">新增合同</el-button></div><el-table :data="detail.contracts || []" empty-text="暂无可查看的合同">
           <el-table-column prop="name" label="合同名称" />
           <el-table-column label="签署日期"><template #default="{row}">{{ row.signed_on || '未登记' }}</template></el-table-column>
           <el-table-column label="到期日期"><template #default="{row}">{{ row.ends_on || '未登记' }}</template></el-table-column>
           <el-table-column label="操作"><template #default="{row}"><el-button text type="primary" @click="open('contracts',row.id)">查看合同</el-button></template></el-table-column>
         </el-table></template>
-      <template v-if="detailKind==='services' && detail.id"><el-descriptions :column="1" border><el-descriptions-item label="服务日期">{{ detail.occurred_on }}</el-descriptions-item><el-descriptions-item label="实际数量">{{ detail.quantity }}</el-descriptions-item><el-descriptions-item label="完成情况"><RecordStatus :value="detail.status"/></el-descriptions-item><el-descriptions-item v-if="detail.membership_name" label="会员资格">{{ detail.membership_name }}</el-descriptions-item><el-descriptions-item v-if="detail.entitlement_name" label="使用权益">{{ detail.entitlement_name }}</el-descriptions-item><el-descriptions-item v-if="detail.notes" label="交付说明">{{ detail.notes }}</el-descriptions-item></el-descriptions><h3>关联客户</h3><RecordLinks :records="detail.customer_name ? [{name:detail.customer_name}] : []" names-only /><template v-if="detail.business_id"><h3>关联业务</h3><RecordLinks :records="[{id:detail.business_id,name:detail.business_name}]" @open="id=>open('businesses',id)"/></template></template>
+      <template v-if="detailKind==='services' && detail.id"><el-descriptions :column="1" border><el-descriptions-item label="服务日期">{{ detail.occurred_on }}</el-descriptions-item><el-descriptions-item label="实际数量">{{ detail.quantity }}</el-descriptions-item><el-descriptions-item label="完成情况"><RecordStatus :value="detail.status"/></el-descriptions-item><el-descriptions-item v-if="detail.membership_name" label="会员资格">{{ detail.membership_name }}</el-descriptions-item><el-descriptions-item v-if="detail.entitlement_name" label="使用权益">{{ detail.entitlement_name }}</el-descriptions-item><el-descriptions-item v-if="detail.notes" label="交付说明">{{ detail.notes }}</el-descriptions-item></el-descriptions><h3>关联客户</h3><RecordLinks :records="detail.customer_name ? [{name:detail.customer_name}] : []" names-only /></template>
       <template v-if="detailKind==='contracts' && detail.id">
         <el-descriptions :column="1" border>
           <el-descriptions-item label="合同名称">{{ detail.name }}</el-descriptions-item>
@@ -88,10 +88,22 @@
             </el-descriptions-item>
           </el-descriptions>
         </section>
-        <h3>合同附件</h3><el-upload v-if="detail.can_edit" :http-request="upload" :show-file-list="false" accept=".pdf,.png,.jpg,.jpeg" :disabled="uploading"><el-button :loading="uploading">上传PDF或图片（不超过5MB）</el-button></el-upload><el-table :data="detail.attachments||[]" empty-text="暂无合同附件"><el-table-column prop="name" label="附件" /><el-table-column prop="byte_size" label="字节数" /><el-table-column label="操作"><template #default="{row}"><el-button text type="primary" @click="download(row)">下载</el-button></template></el-table-column></el-table>
+        <h3>合同附件</h3>
+        <el-upload v-if="detail.can_edit" :http-request="upload" :show-file-list="false" accept=".pdf,.png,.jpg,.jpeg" :disabled="uploading">
+          <el-button :loading="uploading">上传PDF或图片（不超过5MB）</el-button>
+        </el-upload>
+        <el-table :data="detail.attachments||[]" empty-text="暂无合同附件">
+          <el-table-column prop="name" label="附件" />
+          <el-table-column prop="byte_size" label="字节数" />
+          <el-table-column label="操作" min-width="130"><template #default="{row}">
+            <el-button text type="primary" :loading="previewLoading === row.id" @click="previewAttachment(row)">预览</el-button>
+            <el-button text type="primary" @click="download(row)">下载</el-button>
+          </template></el-table-column>
+        </el-table>
       </template>
       </div>
     </el-drawer>
+    <ContractFilePreview v-model="previewVisible" :file="previewFile" :title="previewTitle" @closed="previewFile = undefined" />
     <el-dialog v-model="tasksVisible" title="任务" width="min(620px,95vw)">
       <el-table :data="filterTasks" empty-text="暂无可见任务">
         <el-table-column prop="name" label="任务名称" />
@@ -127,6 +139,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { crmGet,crmSave,crmRevoke,crmUpload,crmDownload } from '@/api/crm'
 import { schemas,formPayload,statuses,labels,validDates,fieldLimit,contractSections } from '@/utils/crmForms'
 import RecordLinks from './RecordLinks.vue'
+import ContractFilePreview from '@/components/ContractFilePreview.vue'
 import FilterToggle from '@/components/FilterToggle.vue'
 import RecordStatus from '@/components/RecordStatus.vue'
 import ServiceRecords from './ServiceRecords.vue'
@@ -151,11 +164,13 @@ const relationshipFilters=ref({}),filterCustomers=ref([]),filterTasks=ref([]),ty
 const selectedBusinessDay=ref(new Date().toLocaleDateString('en-CA')),detailCustomers=ref([]),detailTasks=ref([])
 const filtersOpen=ref(true),employeeRole=ref(''),employeeDepartment=ref(''),employeeTeam=ref(''),employeeTotal=ref(0)
 const grantType=ref(''),grantPermission=ref(''),grantRecipient=ref(''),grantTargets=ref([]),targetsLoading=ref(false)
-const resourceTypes=[{value:'CUSTOMER',label:'客户'},{value:'BUSINESS',label:'业务'},{value:'EMPLOYEE',label:'员工档案/合同'},{value:'CONTRACT',label:'指定合同'}]
+const resourceTypes=[{value:'CUSTOMER',label:'客户'},{value:'MALL_MEMBER',label:'未关联商城会员'},{value:'BUSINESS',label:'业务'},{value:'EMPLOYEE',label:'员工档案/合同'},{value:'CONTRACT',label:'指定合同'}]
 const departments=computed(()=>organizationOptions(meta.value.people,'department'))
 const teams=computed(()=>organizationOptions(meta.value.people,'team',employeeDepartment.value))
 const activeFilters=computed(()=>[query.value,customerKind.value,employeeRole.value,employeeDepartment.value,employeeTeam.value,grantType.value,grantPermission.value,grantRecipient.value,...Object.values(relationshipFilters.value)].filter(Boolean).length)
 const detailVisible=ref(false),detail=ref({}),detailKind=ref('employees'),detailId=ref(),detailLoading=ref(false),detailError=ref('')
+const previewVisible = ref(false), previewFile = ref(), previewTitle = ref(''), previewLoading = ref(null)
+watch([detailVisible, detailKind, detailId], () => { previewVisible.value = false })
 const detailBody=ref()
 const employeePerson=computed(()=>detail.value.person ||
   (Number(detailId.value)===Number(props.archived?.id) ? props.archived : null))
@@ -316,6 +331,7 @@ function options(type){const people=meta.value.people.map(p=>({value:p.id,label:
  if(type==='permissions') {
    const resourceType = form.value.resource_type
    if (resourceType === 'CONTRACT') return [{ value: 'READ', label: '查看合同' }]
+   if(resourceType==='MALL_MEMBER')return permissions.filter(p=>['CONTACT','ORDER'].includes(p.value))
    return permissions.filter(p=>['READ','EDIT'].includes(p.value)||(resourceType==='CUSTOMER'&&['CONTACT','ORDER'].includes(p.value))||(resourceType==='EMPLOYEE'&&p.value.startsWith('CONTRACT_')))
      .map(p => p.value === 'CONTRACT_EDIT' ? { ...p, label: '新增员工合同（管理员或创始人）' } : p)
  }
@@ -371,6 +387,22 @@ async function save() {
 async function revoke(row){try{await ElMessageBox.confirm('撤销后该人员将失去此项授权，是否继续？','撤销授权');await crmRevoke(row.id);load()}catch{}}
 async function upload({file,onSuccess,onError}){uploading.value=true;try{await crmUpload(detailId.value,file);onSuccess({});loadDetail()}catch(e){onError(e)}finally{uploading.value=false}}
 async function download(row){try{const res=await crmDownload(row.id);const url=URL.createObjectURL(res.data);const a=document.createElement('a');a.href=url;a.download=row.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch{ElMessage.error('下载失败或无访问权限')}}
+async function previewAttachment(row) {
+  if (previewLoading.value !== null) return
+  const contractId = detailId.value
+  previewLoading.value = row.id
+  try {
+    const { data } = await crmDownload(row.id)
+    if (!detailVisible.value || detailKind.value !== 'contracts' || contractId !== detailId.value) return
+    previewFile.value = data
+    previewTitle.value = row.name
+    previewVisible.value = true
+  } catch {
+    ElMessage.error('无法预览此附件')
+  } finally {
+    previewLoading.value = null
+  }
+}
 const beforeUnload=e=>{if(editing.value&&JSON.stringify(form.value)!==original){e.preventDefault();e.returnValue=''}}
 onBeforeRouteLeave(async()=>!editing.value||await allowDiscard())
 function openEmployeeFromRoute() {

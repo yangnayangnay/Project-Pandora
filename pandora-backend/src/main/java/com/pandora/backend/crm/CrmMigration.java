@@ -49,5 +49,24 @@ public class CrmMigration implements InitializingBean {
             new ResourceDatabasePopulator(new ClassPathResource("db/crm_v7.sql")).execute(db.getDataSource());
             db.update("INSERT INTO crm_migrations(version) SELECT 7 WHERE NOT EXISTS(SELECT 1 FROM crm_migrations WHERE version=7)");
         }
+        if (db.queryForObject("SELECT COUNT(*) FROM crm_migrations WHERE version=8", Integer.class) == 0) {
+            new ResourceDatabasePopulator(new ClassPathResource("db/crm_v8.sql")).execute(db.getDataSource());
+            String database = db.execute((org.springframework.jdbc.core.ConnectionCallback<String>)
+                    connection -> connection.getMetaData().getDatabaseProductName());
+            if ("MySQL".equals(database) || "MariaDB".equals(database)) {
+                db.execute("ALTER TABLE crm_orders MODIFY COLUMN customer_id BIGINT NULL");
+            } else {
+                db.execute("ALTER TABLE crm_orders ALTER COLUMN customer_id DROP NOT NULL");
+            }
+            db.update("INSERT INTO crm_migrations(version) SELECT 8 WHERE NOT EXISTS(SELECT 1 FROM crm_migrations WHERE version=8)");
+        }
+        if (db.queryForObject("SELECT COUNT(*) FROM crm_migrations WHERE version=9", Integer.class) == 0) {
+            new ResourceDatabasePopulator(new ClassPathResource("db/crm_v9.sql")).execute(db.getDataSource());
+            db.update("INSERT INTO crm_migrations(version) SELECT 9 WHERE NOT EXISTS(SELECT 1 FROM crm_migrations WHERE version=9)");
+        }
+        if (db.queryForObject("SELECT COUNT(*) FROM crm_migrations WHERE version=10", Integer.class) == 0) {
+            new ResourceDatabasePopulator(new ClassPathResource("db/crm_v10.sql")).execute(db.getDataSource());
+            db.update("INSERT INTO crm_migrations(version) SELECT 10 WHERE NOT EXISTS(SELECT 1 FROM crm_migrations WHERE version=10)");
+        }
     }
 }

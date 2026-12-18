@@ -36,12 +36,34 @@ public final class CrmForms {
     public static List<Field> fields(String kind){switch(kind){
         case "customerMemberships":return List.of();
         case "collaborators":return List.of(f("collaborator_ids",R.string.crm_collaborators,"people",false));
-        case "customers":return List.of(f("name",R.string.crm_name,"text",true),f("kind",R.string.crm_customer_kind,"customerKind",true),f("phone",R.string.crm_phone,"text",false),f("email",R.string.crm_email,"text",false),f("address",R.string.crm_address,"text",false),f("notes",R.string.crm_notes,"multiline",false),f("source",R.string.crm_source,"text",false),f("external_id",R.string.crm_external,"text",false));
+        case "followups":return List.of(
+                f("occurred_at",R.string.cf_when,"datetime",true),
+                f("channel",R.string.cf_channel,"follow_channels",true),
+                f("contact_id",R.string.cf_contact,"contacts",false),
+                f("content",R.string.cf_body,"multiline",true),
+                f("outcome",R.string.cf_outcome,"follow_outcomes",false),
+                f("next_at",R.string.cf_next,"datetime",false),
+                f("next_action",R.string.cf_action,"multiline",false),
+                f("task_ids",R.string.crm_link_tasks,"tasks",false));
+        case "banquet":return List.of(
+                f("occurred_on",R.string.cf_banquet_date,"date",false),
+                f("venue",R.string.cf_venue,"text",false),
+                f("guests",R.string.cf_guests,"decimal",false),
+                f("notes",R.string.crm_notes,"multiline",false));
+        case "customers":return List.of(
+                f("name",R.string.crm_name,"text",true),f("kind",R.string.crm_customer_kind,"customerKind",true),
+                f("phone",R.string.crm_phone,"text",false),f("wechat",R.string.cf_wechat,"text",false),
+                f("tag_ids",R.string.cf_tags,"tags",false),f("preferences",R.string.cf_preferences,"multiline",false),
+                f("email",R.string.crm_email,"text",false),f("city",R.string.cf_city,"text",false),
+                f("address",R.string.crm_address,"text",false),f("birthday",R.string.cf_birthday,"date",false),
+                f("referrer",R.string.cf_referrer,"text",false),f("company",R.string.cf_company,"text",false),
+                f("notes",R.string.crm_notes,"multiline",false),f("source",R.string.crm_source,"text",false),
+                f("external_id",R.string.crm_external,"text",false));
         case "businesses":return List.of(f("name",R.string.crm_name,"text",true),f("kind",R.string.crm_business_kind,"businessKind",true),f("owner_id",R.string.crm_owner,"person",true),f("participant_ids",R.string.crm_participants,"people",false),f("customer_ids",R.string.crm_link_customers,"customers",false),f("task_ids",R.string.crm_link_tasks,"tasks",false),f("status",R.string.crm_status_label,"status",true),f("starts_on",R.string.crm_start,"date",false),f("ends_on",R.string.crm_end,"date",false),f("notes",R.string.crm_notes,"multiline",false));
         case "contacts":return List.of(f("name",R.string.crm_name,"text",true),f("title",R.string.crm_contact_title,"text",false),f("phone",R.string.crm_phone,"text",false),f("email",R.string.crm_email,"text",false));
         case "memberships":return List.of(f("system_name",R.string.crm_system,"text",true),f("name",R.string.crm_name,"text",true),f("starts_on",R.string.crm_start,"date",false),f("ends_on",R.string.crm_end,"date",false),f("notes",R.string.crm_notes,"multiline",false));
         case "entitlements":return List.of(f("membership_id",R.string.crm_membership,"memberships",true),f("name",R.string.crm_name,"text",true),f("description",R.string.crm_notes,"multiline",false));
-        case "services":return List.of(f("name",R.string.crm_name,"text",true),f("business_id",R.string.crm_business,"businesses",false),f("membership_id",R.string.crm_membership,"memberships",false),f("entitlement_id",R.string.crm_entitlement,"entitlements",false),f("occurred_on",R.string.crm_date,"date",true),f("status",R.string.crm_status_label,"serviceStatus",true),f("quantity",R.string.crm_quantity,"decimal",true),f("notes",R.string.crm_notes,"multiline",false));
+        case "services":return List.of(f("name",R.string.crm_name,"text",true),f("membership_id",R.string.crm_membership,"memberships",false),f("entitlement_id",R.string.crm_entitlement,"entitlements",false),f("occurred_on",R.string.crm_date,"date",true),f("status",R.string.crm_status_label,"serviceStatus",true),f("quantity",R.string.crm_quantity,"decimal",true),f("notes",R.string.crm_notes,"multiline",false));
         case "contracts":return CONTRACT_FIELDS;
         case "employees":return List.of(f("hired_on",R.string.crm_hired_on,"date",false),f("left_on",R.string.crm_left_on,"date",false),f("duties",R.string.crm_duties,"multiline",false),f("business_identity",R.string.crm_identity,"text",false));
         default:throw new IllegalArgumentException(kind);
@@ -52,6 +74,17 @@ public final class CrmForms {
         try { return first.isEmpty() || last.isEmpty() || !java.time.LocalDate.parse(last).isBefore(java.time.LocalDate.parse(first)); }
         catch (java.time.format.DateTimeParseException error) { return false; }
     }
-    public static int limit(String kind,String key){switch(key){case "notes":return kind.equals("memberships")||kind.equals("services")?1000:2000;case "duties":return 2000;case "party_a_name":return 160;case "party_b_gender":case "party_b_id_number":return 32;case "party_b_contact":return 80;case "party_b_address":return 300;case "compensation":return 1000;case "description":return 1000;case "address":return 300;case "phone":return 32;case "email":case "external_id":return 128;case "source":return 64;case "business_identity":return 200;case "system_name":return 80;case "name":return List.of("businesses","services","contracts").contains(kind)?160:120;default:return 120;}}
-    public static Map<String,Object> payload(String kind,Map<String,Object> form){var out=new LinkedHashMap<String,Object>();for(Field f:fields(kind))if(form.containsKey(f.key))out.put(f.key,form.get(f.key));if(kind.equals("businesses")){if(form.containsKey("new_tasks"))out.put("new_tasks",CrmPreparedTasks.payload(form.get("new_tasks")));if(form.containsKey("context_task_id"))out.put("context_task_id",form.get("context_task_id"));if(Boolean.TRUE.equals(form.get("customer_context")))out.put("customer_context",true);}if(form.containsKey("revision"))out.put("revision",form.get("revision"));if((kind.equals("customers")||kind.equals("customerMemberships"))&&form.containsKey("membership_selections"))out.put("membership_selections",CrmMembershipSelections.payload(form.get("membership_selections")));if(kind.equals("customers"))out.put("acknowledge_duplicate",Boolean.TRUE.equals(form.get("acknowledge_duplicate")));return out;}
+    public static int limit(String kind,String key){switch(key){case "content":return 2000;case "next_action":return 300;case "preferences":return 500;case "guests":return 2;case "notes":return List.of("memberships","services","banquet").contains(kind)?1000:2000;case "duties":return 2000;case "party_a_name":return 160;case "party_b_gender":case "party_b_id_number":return 32;case "party_b_contact":return 80;case "party_b_address":return 300;case "compensation":return 1000;case "description":return 1000;case "address":return 300;case "phone":return 32;case "email":case "external_id":return 128;case "source":return 64;case "business_identity":return 200;case "system_name":return 80;case "name":return List.of("businesses","services","contracts").contains(kind)?160:120;default:return 120;}}
+    public static Map<String,Object> payload(String kind,Map<String,Object> form){var out=new LinkedHashMap<String,Object>();for(Field f:fields(kind))if(form.containsKey(f.key))out.put(f.key,form.get(f.key));
+        if(kind.equals("followups")){
+            out.remove("task_ids");
+            if(CrmData.id(form.get("id"))==0){
+                if(form.get("task_ids") instanceof List<?> && !((List<?>)form.get("task_ids")).isEmpty())
+                    out.put("task_id",((List<?>)form.get("task_ids")).get(0));
+                var tasks=CrmPreparedTasks.payload(form.get("new_tasks"));
+                if(!tasks.isEmpty())out.put("new_task",tasks.get(0));
+            }
+        }
+        if(kind.equals("banquet")){out.put("member_id",form.get("member_id"));out.put("used",true);}
+        if(kind.equals("businesses")){if(form.containsKey("new_tasks"))out.put("new_tasks",CrmPreparedTasks.payload(form.get("new_tasks")));if(form.containsKey("context_task_id"))out.put("context_task_id",form.get("context_task_id"));if(Boolean.TRUE.equals(form.get("customer_context")))out.put("customer_context",true);}if(form.containsKey("revision"))out.put("revision",form.get("revision"));if((kind.equals("customers")||kind.equals("customerMemberships"))&&form.containsKey("membership_selections"))out.put("membership_selections",CrmMembershipSelections.payload(form.get("membership_selections")));if(kind.equals("customers"))out.put("acknowledge_duplicate",Boolean.TRUE.equals(form.get("acknowledge_duplicate")));return out;}
 }

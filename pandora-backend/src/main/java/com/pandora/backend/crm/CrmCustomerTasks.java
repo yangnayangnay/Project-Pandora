@@ -15,14 +15,20 @@ final class CrmCustomerTasks {
     }
 
     List<Map<String, Object>> visibleTasks(long actor, long customer) {
-        return db.queryForList("""
-                SELECT t.id,t.name,t.status FROM crm_customer_tasks l
+        var tasks=db.queryForList("""
+                SELECT t.id,t.name,t.status,t.end_time,
+                    (SELECT GROUP_CONCAT(COALESCE(NULLIF(TRIM(u.real_name),''),u.username) ORDER BY u.id SEPARATOR '、')
+                        FROM users u WHERE u.id=t.assignee_id OR EXISTS (
+                        SELECT 1 FROM task_assignees s WHERE s.task_id=t.id AND s.user_id=u.id)) AS assignee_names
+                FROM crm_customer_tasks l
                 JOIN tasks t ON t.id=l.task_id
                 WHERE l.customer_id=? AND t.deleted=0
                   AND (t.dispatcher_id=? OR t.assignee_id=?
                     OR EXISTS(SELECT 1 FROM task_assignees a WHERE a.task_id=t.id AND a.user_id=?))
-                ORDER BY t.id DESC
+                ORDER BY CASE WHEN t.status='COMPLETED' THEN 1 ELSE 0 END,t.end_time,t.id DESC
                 """, customer, actor, actor, actor);
+        for(var row:tasks)CrmFollowUps.localTimes(row,"end_time");
+        return tasks;
     }
 
     List<Map<String, Object>> visibleCustomers(long actor, long task) {

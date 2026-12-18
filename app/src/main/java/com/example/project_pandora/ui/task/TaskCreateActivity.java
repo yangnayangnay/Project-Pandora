@@ -61,7 +61,6 @@ public class TaskCreateActivity extends PandoraActivity {
     private boolean returnTaskDraft;
     private boolean editMode;
     private long customerId;
-    private long customerLeadId;
     private boolean customerSelectionInitialized;
     private final LinkedHashSet<Long> customerResponsibleIds = new LinkedHashSet<>();
     private final Map<Long, Chip> recommendationChips = new LinkedHashMap<>();
@@ -107,7 +106,6 @@ public class TaskCreateActivity extends PandoraActivity {
         if (!editMode && !returnTaskDraft) {
             customerId = getIntent().getLongExtra("customerId", 0);
             if (customerId > 0) {
-                customerLeadId = getIntent().getLongExtra("customerLeadId", 0);
                 long[] team = getIntent().getLongArrayExtra("customerResponsibleIds");
                 if (team != null) for (long member : team) customerResponsibleIds.add(member);
                 customerSelectionInitialized = savedInstanceState != null
@@ -394,9 +392,7 @@ public class TaskCreateActivity extends PandoraActivity {
         binding.recommendedAssigneeChips.setVisibility(visibility);
         for (long id : recommended) {
             Chip chip = new Chip(this);
-            int role = id == customerLeadId ? R.string.crm_customer_lead : R.string.crm_collaborators;
-            chip.setText(getString(R.string.crm_recommended_assignee, assigneeNames.get(assigneeIds.indexOf(id)),
-                    getString(role)));
+            chip.setText(assigneeNames.get(assigneeIds.indexOf(id)));
             chip.setCheckable(true);
             chip.setEnsureMinTouchTargetSize(true);
             chip.setChecked(selectedAssigneeIds.contains(id));

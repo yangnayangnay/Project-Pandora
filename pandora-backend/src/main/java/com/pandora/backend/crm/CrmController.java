@@ -27,9 +27,62 @@ public class CrmController {
     @GetMapping("/employees") public ApiResponse<?> employees(@RequestParam(defaultValue="") String q,@RequestParam(required=false) String role,@RequestParam(required=false) Long department,@RequestParam(required=false) Long team) {return ApiResponse.success(service.employees(actor(),q,role,department,team));}
     @GetMapping("/meta") public ApiResponse<?> meta() {
         String role=access.role(actor());
-        return ApiResponse.success(Map.of("actor_id",actor(),"people",access.people(actor()),"business_types",service.businessTypes(actor()).stream().filter(t->((Number)t.get("enabled")).intValue()==1).map(t->t.get("name")).toList(),"business_type_catalog",service.businessTypes(actor()),"can_create",!"ADMIN".equals(role),"can_grant","ADMIN".equals(role),"orders_connected",false,"automatic_reminders",false));
+        var meta=new LinkedHashMap<String,Object>();
+        var types=service.businessTypes(actor());
+        meta.put("actor_id",actor());
+        meta.put("people",access.people(actor()));
+        meta.put("business_types",types.stream().filter(t->((Number)t.get("enabled")).intValue()==1).map(t->t.get("name")).toList());
+        meta.put("business_type_catalog",types);
+        meta.put("can_create",!"ADMIN".equals(role));
+        meta.put("can_grant","ADMIN".equals(role));
+        meta.put("orders_connected",false);
+        meta.put("automatic_reminders",false);
+        meta.put("customer_tags",service.customerTags(actor()));
+        meta.put("follow_channels",CrmFollowUps.CHANNELS);
+        meta.put("follow_outcomes",CrmFollowUps.OUTCOMES);
+        return ApiResponse.success(meta);
     }
     @GetMapping("/customers") public ApiResponse<?> customers(@RequestParam(defaultValue="") String q,@RequestParam(required=false) String kind,@RequestParam(required=false) Long owner) {return ApiResponse.success(service.filteredCustomers(actor(),q,kind,owner));}
+    @PostMapping("/customer-tags")
+    public ApiResponse<?> configureTag(@RequestBody Map<String,Object> data){
+        service.configureTag(actor(),data);
+        return ApiResponse.success();
+    }
+    @PutMapping("/customers/{customer}/banquet")
+    public ApiResponse<?> banquet(@PathVariable long customer,@RequestBody Map<String,Object> data){
+        service.banquet(actor(),customer,data);
+        return ApiResponse.success();
+    }
+    @PostMapping("/customers/{customer}/followups")
+    public ApiResponse<?> follow(@PathVariable long customer,@RequestBody Map<String,Object> data){
+        return ApiResponse.success(service.follow(actor(),customer,null,data));
+    }
+    @PutMapping("/customers/{customer}/followups/{id}")
+    public ApiResponse<?> editFollow(@PathVariable long customer,@PathVariable long id,@RequestBody Map<String,Object> data){
+        return ApiResponse.success(service.follow(actor(),customer,id,data));
+    }
+    @PutMapping("/customers/{customer}/followups/{id}/complete")
+    public ApiResponse<?> completeFollow(@PathVariable long customer,@PathVariable long id,@RequestBody Map<String,Object> data){
+        service.completeFollow(actor(),customer,id,data);
+        return ApiResponse.success();
+    }
+    @GetMapping("/customers/{customer}/followups/{id}/history")
+    public ApiResponse<?> followHistory(@PathVariable long customer,@PathVariable long id){
+        return ApiResponse.success(service.followHistory(actor(),customer,id));
+    }
+    @PutMapping("/mall-members")
+    public ApiResponse<?> registerMallMember(@jakarta.validation.Valid @RequestBody CrmMallMembers.Member member) {
+        return ApiResponse.success(service.registerMallMember(actor(),member));
+    }
+    @GetMapping("/customers/{id}/mall-candidates")
+    public ApiResponse<?> mallCandidates(@PathVariable long id,@RequestParam String q) {
+        return ApiResponse.success(service.mallCandidates(actor(),id,q));
+    }
+    @PutMapping("/customers/{id}/mall-member")
+    public ApiResponse<?> linkMallMember(@PathVariable long id,@RequestBody Map<String,Object> data) {
+        service.linkMallMember(actor(),id,data);
+        return ApiResponse.success();
+    }
     @GetMapping("/orders/export")
     public ResponseEntity<byte[]> exportOrders(@RequestParam(defaultValue="") String q,
             @RequestParam(required=false) String kind,@RequestParam(required=false) Long owner) throws java.io.IOException {
@@ -40,6 +93,10 @@ public class CrmController {
                         .filename(CrmOrderWorkbook.FILENAME,StandardCharsets.UTF_8).build().toString())
                 .header("X-Export-Row-Count",Integer.toString(orders.rows().size()))
                 .header("X-Export-Customer-Count",Integer.toString(orders.customerCount()))
+                .header("X-Export-Person-Count",Integer.toString(orders.personCount()))
+                .header("X-Export-Linked-Count",Integer.toString(orders.linkedCount()))
+                .header("X-Export-Mall-Only-Count",Integer.toString(orders.mallOnlyCount()))
+                .header("X-Export-Customer-Only-Count",Integer.toString(orders.customerOnlyCount()))
                 .header("X-Export-Order-Count",Integer.toString(orders.orderCount()))
                 .body(CrmOrderWorkbook.write(orders.rows()));
     }
@@ -64,7 +121,17 @@ public class CrmController {
     @PutMapping("/contracts/{id}") public ApiResponse<?> updateContract(@PathVariable long id,@RequestBody Map<String,Object> data) {return ApiResponse.success(service.contract(actor(),id,data));}
     @PostMapping("/contracts/{id}/attachments") public ApiResponse<?> upload(@PathVariable long id,@RequestParam MultipartFile file) throws java.io.IOException {return ApiResponse.success(files.upload(actor(),id,file));}
     @GetMapping("/attachments/{id}") public ResponseEntity<org.springframework.core.io.Resource> download(@PathVariable long id) {
-        var info=files.info(actor(),id);
+        return downloadResponse(files.info(actor(),id));
+    }
+    @PostMapping("/followups/{id}/attachments")
+    public ApiResponse<?> uploadFollow(@PathVariable long id,@RequestParam MultipartFile file) throws java.io.IOException {
+        return ApiResponse.success(files.uploadFollow(actor(),id,file));
+    }
+    @GetMapping("/followup-attachments/{id}")
+    public ResponseEntity<org.springframework.core.io.Resource> downloadFollow(@PathVariable long id) {
+        return downloadResponse(files.followInfo(actor(),id));
+    }
+    private ResponseEntity<org.springframework.core.io.Resource> downloadResponse(Map<String,Object> info) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .header("X-Content-Type-Options","nosniff").header(HttpHeaders.CONTENT_DISPOSITION,ContentDisposition.attachment().filename(info.get("name").toString(),StandardCharsets.UTF_8).build().toString())
                 .contentType(MediaType.parseMediaType(info.get("media_type").toString())).body(files.resource(info));

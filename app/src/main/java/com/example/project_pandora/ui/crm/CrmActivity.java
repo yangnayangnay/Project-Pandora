@@ -26,6 +26,7 @@ public class CrmActivity extends CrmScreen {
     private List<Map<String,Object>> displayedCustomers=List.of();
     private Map<String,Object> meta=new LinkedHashMap<>();private int generation;private boolean initialized;
     private CrmRelationshipFilters relationshipFilters;
+    private CrmArchiveFilters archiveFilters;
     private LinearLayout businessRows;private CrmBusinessCalendar businessCalendar;private final java.util.LinkedHashSet<Long> selectedBusinessIds=new java.util.LinkedHashSet<>();private final Map<Long,String> selectedBusinessNames=new LinkedHashMap<>();private boolean selecting;private final java.util.LinkedHashSet<Long> taskAssignees=new java.util.LinkedHashSet<>();
     private TextView resultCount;private final android.os.Handler searchHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable searchTask=()->load();
@@ -96,6 +97,9 @@ public class CrmActivity extends CrmScreen {
         teamAction=secondary(R.string.crm_all_teams,()->chooseOrganization(true));options.addView(teamAction);
         options.addView(textAction(R.string.crm_reset,()->{query.setText("");sortByName=false;clearFilters();updateFilters();load();}));
         relationshipFilters=new CrmRelationshipFilters(this,()->{clearReadingPosition();updateFilters();load();});filterPanel.addView(relationshipFilters,new LinearLayout.LayoutParams(-1,-2));if(restore)relationshipFilters.restore(state);
+        if(customerIndex!=null)archiveFilters=new CrmArchiveFilters(this,filterPanel,state,()->{
+            clearReadingPosition();updateFilters();load();
+        },this::initialize);
         resultCount=new TextView(this);resultCount.setTextAppearance(R.style.TextAppearance_Pandora_BodySmall);resultCount.setTextColor(androidx.core.content.ContextCompat.getColor(this,R.color.color_text_secondary));resultCount.setPadding(0,dp(8),0,dp(12));resultCount.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);controls.addView(resultCount);
         filterPanel.setVisibility(restore&&state.getBoolean("expanded",false)?View.VISIBLE:View.GONE);updateFilters();
         query.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){clearReadingPosition();sortAction.setEnabled(false);updateFilters();searchHandler.removeCallbacks(searchTask);generation++;listing.set(null);if(initialized)searchHandler.postDelayed(searchTask,350);}public void afterTextChanged(android.text.Editable e){}});
@@ -119,24 +123,23 @@ public class CrmActivity extends CrmScreen {
             @Override public void onTabReselected(TabLayout.Tab tab){}
         });
     }
-    private void clearFilters(){clearReadingPosition();if(relationshipFilters!=null)relationshipFilters.clear();type="";role="";department="";team="";}
+    private void clearFilters(){clearReadingPosition();if(archiveFilters!=null)archiveFilters.reset();if(relationshipFilters!=null)relationshipFilters.clear();type="";role="";department="";team="";}
     @Override protected void onResume(){super.onResume();initialize();}
-    private void initialize(){searchHandler.removeCallbacks(searchTask);initialized=false;refreshExportAction();generation++;listing.set(null);create.setVisibility(View.GONE);filter.setEnabled(false);filterPanel.setEnabled(false);body.removeAllViews();resetCustomerIndex();resultCount.setText("");
-        initializing.set(call(api.get("crm/meta"),raw->{meta=CrmData.map(raw);initialized=true;refreshExportAction();filter.setEnabled(true);filterPanel.setEnabled(true);updateFilters();load();},error->{initialized=false;meta.clear();create.setVisibility(View.GONE);filter.setEnabled(false);}));
+    private void initialize(){searchHandler.removeCallbacks(searchTask);initialized=false;if(archiveFilters!=null)archiveFilters.bind(Map.of());refreshExportAction();generation++;listing.set(null);create.setVisibility(View.GONE);filter.setEnabled(false);filterPanel.setEnabled(false);body.removeAllViews();resetCustomerIndex();resultCount.setText("");
+        initializing.set(call(api.get("crm/meta"),raw->{meta=CrmData.map(raw);if(archiveFilters!=null)archiveFilters.bind(meta);initialized=true;refreshExportAction();filter.setEnabled(true);filterPanel.setEnabled(true);updateFilters();load();},error->{initialized=false;meta.clear();create.setVisibility(View.GONE);filter.setEnabled(false);}));
     }
-    private void updateFilters(){if(relationshipFilters!=null)relationshipFilters.refresh(kind);boolean employee=kind.equals("employees");searchField.setHint(employee?R.string.crm_employee_search:R.string.crm_search);
+    private void updateFilters(){if(relationshipFilters!=null)relationshipFilters.refresh(kind);boolean employee=kind.equals("employees");searchField.setHint(employee?R.string.crm_employee_search:kind.equals("customers")?R.string.cf_keyword:R.string.crm_search);
         roleAction.setVisibility(employee?View.VISIBLE:View.GONE);departmentAction.setVisibility(employee?View.VISIBLE:View.GONE);teamAction.setVisibility(employee?View.VISIBLE:View.GONE);typeAction.setVisibility(kind.equals("customers")||kind.equals("businesses")?View.VISIBLE:View.GONE);
         sortAction.setVisibility(kind.equals("customers")?View.VISIBLE:View.GONE);
         sortAction.setText(sortByName?R.string.crm_sort_initial:R.string.crm_sort_recent);
         roleAction.setText(role.isEmpty()?getString(R.string.crm_all_roles):CrmDirectoryUi.role(this,role));departmentAction.setText(orgName(department,false));teamAction.setText(orgName(team,true));typeAction.setText(type.isEmpty()?getString(R.string.crm_all_types):type.equals("PERSON")?getString(R.string.crm_person):type.equals("ENTERPRISE")?getString(R.string.crm_enterprise):type);
-        int count=(relationshipFilters==null?0:relationshipFilters.count())+(query.getText().toString().trim().isEmpty()?0:1)+(type.isEmpty()?0:1)+(role.isEmpty()?0:1)+(department.isEmpty()?0:1)+(team.isEmpty()?0:1);
+        int count=(archiveFilters==null?0:archiveFilters.count())+(relationshipFilters==null?0:relationshipFilters.count())+(query.getText().toString().trim().isEmpty()?0:1)+(type.isEmpty()?0:1)+(role.isEmpty()?0:1)+(department.isEmpty()?0:1)+(team.isEmpty()?0:1);
         com.example.project_pandora.ui.widget.FilterActions.bind(filter,filterPanel.getVisibility()==View.VISIBLE,count);
     }
 
     private void chooseOrderDestination() {
         if (!initialized || pendingExportPath!=null || exportingOrders) return;
-        pendingExportPath="crm/orders/export?q="+Uri.encode(query.getText().toString().trim())
-                +"&kind="+Uri.encode(type)+relationshipFilters.parameters();
+        pendingExportPath="crm/orders/export";
         refreshExportAction();
         saveOrders.launch(getString(R.string.crm_order_export_filename));
     }
@@ -157,16 +160,13 @@ public class CrmActivity extends CrmScreen {
                         try (var error=response.errorBody()) { throw new retrofit2.HttpException(response); }
                     }
                     try (var file=response.body()) {
-                        String header=response.headers().get("X-Export-Row-Count");
-                        int rows=header==null?-1:Integer.parseInt(header);
-                        String customerHeader=response.headers().get("X-Export-Customer-Count");
-                        String orderHeader=response.headers().get("X-Export-Order-Count");
-                        int customers=customerHeader==null?-1:Integer.parseInt(customerHeader);
-                        int orders=orderHeader==null?-1:Integer.parseInt(orderHeader);
-                        if (file==null || file.contentType()==null
-                                || !XLSX.equals(file.contentType().toString()) || rows<0
-                                || customers<0 || orders<0 || rows<customers) {
-                            throw new java.io.IOException(getString(R.string.crm_order_export_update_required));
+                        CrmExportCounts counts;
+                        try {
+                            if (file==null || file.contentType()==null || !XLSX.equals(file.contentType().toString()))
+                                throw new IllegalArgumentException();
+                            counts=new CrmExportCounts(response.headers()::get);
+                        } catch (IllegalArgumentException invalid) {
+                            throw new java.io.IOException(getString(R.string.crm_order_export_update_required),invalid);
                         }
                         try (var output=getContentResolver().openOutputStream(uri,"w");
                              var input=file.byteStream()) {
@@ -174,7 +174,7 @@ public class CrmActivity extends CrmScreen {
                             byte[] buffer=new byte[8192];
                             for (int read; (read=input.read(buffer))!=-1; ) output.write(buffer,0,read);
                         }
-                        return new int[]{rows,customers,orders};
+                        return counts;
                     }
                 })
                 .doOnError(error->{
@@ -182,8 +182,9 @@ public class CrmActivity extends CrmScreen {
                     catch (Exception ignored) {}
                 })
                 .observeOn(io.reactivex.rxjava3.android.schedulers.AndroidSchedulers.mainThread())
-                .subscribe(counts->finishOrderExport(counts[0]==0?getString(R.string.crm_order_export_empty)
-                        :getString(R.string.crm_order_export_success,counts[1],counts[2],counts[0])),error->{
+                .subscribe(counts->finishOrderExport(counts.rows==0?getString(R.string.crm_order_export_empty)
+                        :getString(R.string.crm_order_export_success,counts.people,counts.orders,counts.rows,
+                                counts.linked,counts.mallOnly,counts.customerOnly)),error->{
                     int code=error instanceof retrofit2.HttpException?((retrofit2.HttpException)error).code():0;
                     int label=code==404||code==405?R.string.crm_order_export_update_required:CrmLoadPolicy.message(code);
                     String reason=label!=0?getString(label):error.getLocalizedMessage();
@@ -195,7 +196,8 @@ public class CrmActivity extends CrmScreen {
     private void finishOrderExport(String message) {
         exportingOrders=false;
         refreshExportAction();
-        Toast.makeText(this,message,Toast.LENGTH_LONG).show();
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.crm_export_orders)
+                .setMessage(message).setPositiveButton(R.string.crm_confirm,null).show();
     }
     private String orgName(String id,boolean isTeam){if(id.isEmpty())return getString(isTeam?R.string.crm_all_teams:R.string.crm_all_departments);for(var p:CrmData.rows(meta.get("people")))if(Long.toString(CrmData.id(p.get(isTeam?"team_id":"department_id"))).equals(id))return CrmData.text(p.get(isTeam?"team_name":"department_name"));return getString(R.string.crm_org_unassigned);}
     private void load(){searchHandler.removeCallbacks(searchTask);if(!initialized){initialize();return;}int current=++generation;String selected=kind;listing.set(null);sortAction.setEnabled(false);create.setVisibility(CrmData.yes(meta.get("can_create"))&&!selecting&&kind.equals("customers")?View.VISIBLE:View.GONE);body.removeAllViews();resetCustomerIndex();resultCount.setText("");
@@ -212,6 +214,7 @@ public class CrmActivity extends CrmScreen {
         resetCustomerIndex();
         if(selected.equals("customers")){
             displayedCustomers=new ArrayList<>(rows);
+            if(archiveFilters!=null)rows=archiveFilters.apply(rows);
             sortAction.setEnabled(true);
             if(sortByName) rows=CrmCustomerNames.sort(rows);
         }
@@ -297,6 +300,6 @@ public class CrmActivity extends CrmScreen {
         }
     }
 
-    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);relationshipFilters.save(state);state.putLongArray("selectedBusinessIds",selectedBusinessIds.stream().mapToLong(Long::longValue).toArray());state.putString("kind",kind);state.putString("type",type);state.putBoolean("sortByName",sortByName);state.putString("role",role);state.putString("department",department);state.putString("team",team);state.putString("query",query.getText().toString());state.putBoolean("expanded",filterPanel.getVisibility()==View.VISIBLE);state.putString("crm_export_path",pendingExportPath);}
+    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);relationshipFilters.save(state);if(archiveFilters!=null)archiveFilters.save(state);state.putLongArray("selectedBusinessIds",selectedBusinessIds.stream().mapToLong(Long::longValue).toArray());state.putString("kind",kind);state.putString("type",type);state.putBoolean("sortByName",sortByName);state.putString("role",role);state.putString("department",department);state.putString("team",team);state.putString("query",query.getText().toString());state.putBoolean("expanded",filterPanel.getVisibility()==View.VISIBLE);state.putString("crm_export_path",pendingExportPath);}
     @Override protected void onDestroy(){searchHandler.removeCallbacksAndMessages(null);initializing.dispose();listing.dispose();super.onDestroy();}
 }

@@ -23,6 +23,14 @@ export function createUser(data) {
   return request.post('/user/create', data)
 }
 
+export function onboardEmployee(account, contract, file) {
+  const data = new FormData()
+  data.append('account', new Blob([JSON.stringify(account)], { type: 'application/json' }))
+  data.append('contract', new Blob([JSON.stringify(contract)], { type: 'application/json' }))
+  data.append('file', file)
+  return request.post('/user/create-with-contract', data)
+}
+
 export function updateAccountProfile(userId, data) {
   return request.put(`/user/${userId}/profile`, data)
 }

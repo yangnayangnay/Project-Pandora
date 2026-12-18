@@ -40,8 +40,8 @@ public class CrmService {
         try { return LocalDate.parse(raw); } catch(Exception e) { throw invalid("日期格式错误"); }
     }
     private static void dates(LocalDate start,LocalDate end) { if(start!=null && end!=null && start.isAfter(end)) throw invalid("结束日期不能早于开始日期"); }
-    private static long revision(Object raw) {try{long revision=new BigDecimal(Objects.toString(raw,"-1")).longValueExact();if(revision<0)throw invalid("修订号格式错误");return revision;}catch(NumberFormatException|ArithmeticException error){throw invalid("修订号格式错误");}}
-    private static void fields(Map<String,Object> data,String... keys) {
+    static long revision(Object raw) {try{long revision=new BigDecimal(Objects.toString(raw,"-1")).longValueExact();if(revision<0)throw invalid("修订号格式错误");return revision;}catch(NumberFormatException|ArithmeticException error){throw invalid("修订号格式错误");}}
+    static void fields(Map<String,Object> data,String... keys) {
         Set<String> allowed=Set.of(keys); for(String key:data.keySet()) if(!allowed.contains(key)) throw invalid("不支持的字段："+key);
     }
     private Map<String,Object> row(String table,long id) {
@@ -80,15 +80,17 @@ public class CrmService {
         for(var r:db.queryForList(CUSTOMER_WITH_OWNER+" WHERE c.archived=0 ORDER BY c.updated_at DESC,c.id DESC")) {
             long id=((Number)r.get("id")).longValue(); if(!access.customer(actor,id,false)) continue;
             if(kind!=null && !kind.isBlank() && !kind.equals(r.get("kind"))) continue;
-            boolean contact=access.contact(actor,id);
-            if(!term.isEmpty() && !r.get("name").toString().toLowerCase(Locale.ROOT).contains(term)
-                    && !(contact && (Objects.toString(r.get("phone"),"").contains(term)||Objects.toString(r.get("email"),"").toLowerCase(Locale.ROOT).contains(term)))) continue;
             sanitizeCustomer(actor,r); output.add(r);
-        } return output;
+        }
+        new CrmCustomerOverview(db).enrich(output);
+        if(!term.isEmpty())output.removeIf(r->List.of("name","phone","email","mall_nickname").stream()
+                .noneMatch(key->Objects.toString(r.get(key),"").toLowerCase(Locale.ROOT).contains(term)));
+        return output;
     }
     private void sanitizeCustomer(long actor,Map<String,Object> r) {
         long id=((Number)r.get("id")).longValue(); boolean contact=access.contact(actor,id);
-        if(!contact) for(String key:List.of("phone","email","address","notes","external_id")) r.remove(key);
+        if(!contact) for(String key:List.of("phone","email","address","notes","external_id",
+                "wechat","city","birthday","company","referrer","preferences")) r.remove(key);
         r.put("can_edit",access.customer(actor,id,true) && contact);r.put("can_contact",contact);
         r.put("can_manage",access.customer(actor,id,true));
         r.put("can_order",access.grant(actor,"CUSTOMER",id,"ORDER"));
@@ -108,14 +110,20 @@ public class CrmService {
         r.put("contacts",access.contact(actor,id)?db.queryForList("SELECT * FROM crm_contacts WHERE customer_id=? ORDER BY id",id):List.of());
         r.put("memberships",db.queryForList("SELECT * FROM crm_memberships WHERE customer_id=? ORDER BY id DESC",id));
         r.put("entitlements",db.queryForList("SELECT * FROM crm_entitlements WHERE customer_id=? AND archived=0 ORDER BY id DESC",id));
-        r.put("services",services(actor,id));
+        r.put("services",services(id));
         r.put("businesses",businesses(actor,"",null).stream().filter(b->db.queryForObject("SELECT COUNT(*) FROM crm_business_customers WHERE business_id=? AND customer_id=?",Integer.class,b.get("id"),id)>0).toList());
         r.put("direct_tasks",new CrmCustomerTasks(db,access).visibleTasks(actor,id));
-        r.put("orders",access.grant(actor,"CUSTOMER",id,"ORDER")?db.queryForList("SELECT * FROM crm_orders WHERE customer_id=? ORDER BY id DESC",id):List.of());
+        new CrmMallMembers(db,access).populate(id,r);
+        new CrmCustomerOverview(db).enrich(List.of(r));
+        new CrmFollowUps(db,access).populate(actor,id,r);
+        if(r.get("created_by") instanceof Number creator)r.put("creator_name",db.queryForObject(
+                "SELECT COALESCE(NULLIF(TRIM(real_name),''),username) FROM users WHERE id=?",String.class,creator));
         r.put("order_connection","NOT_CONNECTED");return r;
     }
     @Transactional public Map<String,Object> saveCustomer(long actor,Long id,Map<String,Object> data) {
-        fields(data,"name","kind","phone","email","address","notes","owner_id","source","external_id","revision","acknowledge_duplicate","membership_selections","collaborator_ids");
+        fields(data,"name","kind","phone","email","address","notes","owner_id","source","external_id","revision",
+                "acknowledge_duplicate","membership_selections","collaborator_ids","wechat","city","birthday",
+                "referrer","company","preferences","tag_ids");
         if(id==null) access.creator(actor); else { access.require(access.customer(actor,id,true));access.require(access.contact(actor,id)); }
         String name=text(data,"name",120,true),kind=text(data,"kind",16,true),phone=text(data,"phone",32,false),email=text(data,"email",128,false);
         if(!Set.of("PERSON","ENTERPRISE").contains(kind)) throw invalid("客户类型错误");
@@ -132,9 +140,18 @@ public class CrmService {
         if(!external.isEmpty() && db.queryForObject("SELECT COUNT(*) FROM crm_customers WHERE source=? AND external_id=? AND id<>?",Integer.class,source,external,id==null?-1:id)>0)
             throw new BusinessException(ErrorCode.CONFLICT,"该来源编号已关联客户，不能重复建档");
         var v=values("name",name,"kind",kind,"phone",phone,"email",email,"address",text(data,"address",300,false),"notes",text(data,"notes",2000,false),"owner_id",owner,"source",source.isEmpty()?null:source,"external_id",external.isEmpty()?null:external);
+        if(id==null)v.put("created_by",actor);
+        for(String key:List.of("wechat","city","company","referrer","preferences"))
+            if(data.containsKey(key))v.put(key,text(data,key,key.equals("preferences")?500:120,false));
+        if(data.containsKey("birthday")) {
+            LocalDate birthday=date(data,"birthday",false);
+            if(birthday!=null&&birthday.isAfter(LocalDate.now(CrmFollowUps.ZONE)))throw invalid("生日不能晚于今天");
+            v.put("birthday",birthday);
+        }
         try {if(id==null) id=insert("crm_customers",v);else update("crm_customers",id,data,v);}
         catch(org.springframework.dao.DuplicateKeyException error) {throw new BusinessException(ErrorCode.CONFLICT,"来源编号已存在，请核对客户关联");}
         if (collaborators != null) replaceCustomerCollaborators(id, collaborators);
+        if(data.containsKey("tag_ids"))new CrmCustomerOverview(db).assign(id,ids(data,"tag_ids"));
         if(data.containsKey("membership_selections"))new CrmMembershipOptions(db,access).apply(actor,id,data.get("membership_selections"));
         audit(actor,"CUSTOMER",id);return customer(actor,id);
     }
@@ -188,7 +205,7 @@ public class CrmService {
         r.put("participant_ids",db.queryForList("SELECT user_id FROM crm_participants WHERE business_id=?",Long.class,id));
         r.put("tasks",db.queryForList("SELECT t.id,t.name FROM tasks t JOIN crm_business_tasks l ON l.task_id=t.id WHERE l.business_id=? AND t.deleted=0 AND (t.dispatcher_id=? OR t.assignee_id=? OR EXISTS(SELECT 1 FROM task_assignees a WHERE a.task_id=t.id AND a.user_id=?))",id,actor,actor,actor));
         r.put("task_ids",((List<Map<String,Object>>)r.get("tasks")).stream().map(t->t.get("id")).toList());
-        r.put("services",db.queryForList("SELECT s.id,s.name,s.customer_id,s.occurred_on,s.status,s.quantity FROM crm_services s WHERE s.business_id=? ORDER BY s.occurred_on DESC,s.id DESC",id).stream().filter(s->access.customer(actor,((Number)s.get("customer_id")).longValue(),false)).toList());return r;
+        return r;
     }
     List<Map<String,Object>> visibleBusinessCustomers(long actor, long business) {
         return db.queryForList("""
@@ -251,6 +268,78 @@ public class CrmService {
         access.role(actor);
         return db.queryForList("SELECT t.id,t.name FROM tasks t WHERE t.deleted=0 AND (t.dispatcher_id=? OR t.assignee_id=? OR EXISTS(SELECT 1 FROM task_assignees a WHERE a.task_id=t.id AND a.user_id=?)) ORDER BY t.id DESC",actor,actor,actor);
     }
+    public List<Map<String,Object>> customerTags(long actor){
+        access.role(actor);
+        return db.queryForList("SELECT id,name,enabled FROM crm_customer_tags ORDER BY id");
+    }
+
+    @Transactional public void configureTag(long actor,Map<String,Object> data){
+        access.admin(actor);
+        fields(data,"id","name","enabled");
+        if(data.containsKey("id")){
+            if(!(data.get("enabled") instanceof Boolean enabled) ||
+                    db.update("UPDATE crm_customer_tags SET enabled=? WHERE id=?",enabled?1:0,number(data.get("id")))!=1)
+                throw invalid("请核对客户标签");
+        } else {
+            try {db.update("INSERT INTO crm_customer_tags(name) VALUES(?)",text(data,"name",32,true));}
+            catch(org.springframework.dao.DuplicateKeyException ex){throw invalid("客户标签已存在");}
+        }
+        audit(actor,"CUSTOMER_TAG",actor);
+    }
+
+    @Transactional public Map<String,Object> follow(long actor,long customer,Long id,Map<String,Object> data){
+        return new CrmFollowUps(db,access).save(actor,customer,id,data,taskChanges);
+    }
+
+    @Transactional public void completeFollow(long actor,long customer,long id,Map<String,Object> data){
+        new CrmFollowUps(db,access).finish(actor,customer,id,data);
+    }
+
+    public List<Map<String,Object>> followHistory(long actor,long customer,long id){
+        access.require(access.customer(actor,customer,false));
+        var rows=db.queryForList("""
+                SELECT h.occurred_at,h.channel,h.content,h.outcome,h.next_at,h.next_action,h.updated_at,h.revision
+                FROM crm_followup_history h JOIN crm_followups f ON h.followup_id=f.id
+                WHERE f.customer_id=? AND f.id=? ORDER BY h.revision DESC
+                """,customer,id);
+        for(var item:rows)CrmFollowUps.localTimes(item,"occurred_at","next_at","updated_at");
+        return rows;
+    }
+
+    @Transactional public void banquet(long actor,long customer,Map<String,Object> data) {
+        fields(data,"member_id","revision","used","occurred_on","venue","guests","notes");
+        access.require(access.customer(actor,customer,true));
+        if(!(data.get("used") instanceof Boolean used))throw invalid("请选择宴请使用状态");
+        long member=number(data.get("member_id"));
+        var members=db.queryForList("""
+                SELECT m.banquet_service_id,m.banquet_used FROM crm_mall_members m
+                JOIN crm_customers c ON c.id=m.customer_id
+                WHERE m.id=? AND c.id=? AND c.archived=0 AND m.revision=? FOR UPDATE
+                """,member,customer,revision(data.get("revision")));
+        if(members.isEmpty()||used.equals(members.get(0).get("banquet_used")))
+            throw new BusinessException(ErrorCode.CONFLICT,"宴请状态已变更，请刷新核对");
+        LocalDate occurred=date(data,"occurred_on",false);
+        String venue=text(data,"venue",120,false),notes=text(data,"notes",1000,false);
+        Long guests=optional(data,"guests");
+        if(guests!=null&&guests>10)throw invalid("一次宴请最多邀请 10 人");
+        Long service=null;
+        if(used && occurred!=null) {
+            if(occurred.isAfter(LocalDate.now(CrmFollowUps.ZONE)))throw invalid("请在宴请结束后登记");
+            service=insert("crm_services",values("customer_id",customer,"name","宴请","occurred_on",occurred,
+                    "status","COMPLETED","quantity",1,"venue",venue,"guests",guests,"notes",notes,"created_by",actor));
+        } else if(occurred!=null || guests!=null || !venue.isBlank() || !notes.isBlank())throw invalid("请核对宴请日期与使用状态");
+        if(!used && members.get(0).get("banquet_service_id")!=null)
+            db.update("UPDATE crm_services SET status='CANCELLED' WHERE id=? AND customer_id=?",
+                    members.get(0).get("banquet_service_id"),customer);
+        if(db.update("""
+                UPDATE crm_mall_members SET banquet_used=?,banquet_service_id=?,revision=revision+1
+                WHERE id=? AND customer_id=? AND revision=?
+                """,used,service,member,customer,revision(data.get("revision")))!=1)
+            throw new BusinessException(ErrorCode.CONFLICT,"宴请状态已变更，请刷新核对");
+        new AuditService(db).record(actor,"crmBanquet","CUSTOMER",customer,"宴请状态核实",
+                "CRM_CHANGE","会员 #"+member+" 宴请"+(used?"已使用":"未使用"));
+    }
+
     public List<Map<String,Object>> businessTypes(long actor){return new CrmBusinessTypes(db,access).list(actor);}
     @Transactional public void saveBusinessType(long actor,Long id,Map<String,Object> data){new CrmBusinessTypes(db,access).save(actor,id,data);}
     public List<Map<String,Object>> taskBusinesses(long actor,long task){return new CrmTaskLinks(db,access).visibleBusinesses(actor,task);}
@@ -280,95 +369,27 @@ public class CrmService {
         return customers(actor,query,kind).stream().filter(r -> owner == null || owner.equals(((Number) r.get("owner_id")).longValue())
                 || ((List<?>) r.get("collaborator_ids")).contains(owner)).toList();
     }
-    CrmOrderWorkbook.Export exportableOrders(long actor,String query,String kind,Long owner) {
-        String actorRole=access.role(actor);
-        var customerRows=new ArrayList<Map<String,Object>>();
-        String term=Objects.toString(query,"").trim().toLowerCase(Locale.ROOT);
-        boolean founder="FOUNDER".equals(actorRole);
-        String scope=founder?"":" AND (c.owner_id=? OR EXISTS (SELECT 1 FROM crm_customer_collaborators x WHERE x.customer_id=c.id AND x.user_id=?))";
-        for(var customer:db.queryForList(CUSTOMER_WITH_OWNER+" WHERE c.archived=0"+scope+" ORDER BY c.updated_at DESC,c.id DESC",
-                founder?new Object[]{}:new Object[]{actor,actor})) {
-            long id=((Number)customer.get("id")).longValue();
-            if(kind!=null&&!kind.isBlank()&&!kind.equals(customer.get("kind")))continue;
-            if(owner!=null&&!owner.equals(((Number)customer.get("owner_id")).longValue())
-                    &&db.queryForObject("SELECT COUNT(*) FROM crm_customer_collaborators WHERE customer_id=? AND user_id=?",Integer.class,id,owner)==0)continue;
-            boolean canContact=access.contact(actor,id);
-            if(!term.isEmpty()&&!customer.get("name").toString().toLowerCase(Locale.ROOT).contains(term)
-                    &&!(canContact&&(Objects.toString(customer.get("phone"),"").contains(term)
-                        ||Objects.toString(customer.get("email"),"").toLowerCase(Locale.ROOT).contains(term))))continue;
-            sanitizeCustomer(actor,customer);
-            customerRows.add(customer);
-        }
-        if (customerRows.isEmpty()) return new CrmOrderWorkbook.Export(List.of(),0,0);
-        var customers=new LinkedHashMap<Long,Map<String,Object>>();
-        for (var item : customerRows) {
-            customers.put(((Number)item.get("id")).longValue(),item);
-        }
-        String placeholders=String.join(",",Collections.nCopies(customers.size(),"?"));
-        var membershipRows=db.queryForList("""
-                SELECT customer_id,system_name,name,ends_on,notes
-                FROM crm_memberships WHERE customer_id IN ("""+placeholders+") ORDER BY customer_id,id DESC",customers.keySet().toArray());
-        var membershipDetails=new HashMap<Long,List<Map<String,Object>>>();
-        for (var membership : membershipRows) {
-            membershipDetails.computeIfAbsent(((Number)membership.get("customer_id")).longValue(),key->new ArrayList<>()).add(membership);
-        }
-        var orders=db.query("""
-                SELECT o.customer_id,o.external_id,o.order_amount,o.paid_amount,o.status
-                FROM crm_orders o
-                WHERE o.customer_id IN ("""+placeholders+") AND EXISTS (SELECT 1 FROM crm_grants g WHERE g.user_id=? AND g.resource_type='CUSTOMER' AND g.resource_id=o.customer_id AND g.permission='ORDER') ORDER BY o.id DESC",(result,number)->{
-            return new CrmOrderWorkbook.Row(result.getLong("customer_id"),"",null,null,null,null,
-                    null,result.getString("external_id"),result.getBigDecimal("order_amount"),
-                    result.getBigDecimal("paid_amount"),result.getString("status"),
-                    paymentStatus(result.getString("status")));
-        },buildExportParameters(customers.keySet(),actor));
-        var rows=new ArrayList<CrmOrderWorkbook.Row>();
-        var groupedOrders=new HashMap<Long,List<CrmOrderWorkbook.Row>>();
-        for (var order : orders) {
-            groupedOrders.computeIfAbsent(order.customerId(),key->new ArrayList<>()).add(order);
-        }
-        for (var item : customers.entrySet()) {
-            long id=item.getKey();
-            var details=membershipDetails.getOrDefault(id,List.of());
-            String expiry=details.stream().map(membership->Objects.toString(membership.get("ends_on"),""))
-                    .filter(value->!value.isBlank()).max(String::compareTo).orElse("");
-            String notes=details.stream().map(membership->{
-                String system=Objects.toString(membership.get("system_name"),"").trim();
-                String name=Objects.toString(membership.get("name"),"").trim();
-                String note=Objects.toString(membership.get("notes"),"").trim();
-                String title=system.isEmpty()?name:system+(name.isEmpty()?"":"·"+name);
-                if(title.isEmpty()) return note;
-                return note.isEmpty()?title:title+"："+note;
-            }).filter(value->!value.isEmpty()).distinct().collect(java.util.stream.Collectors.joining("；"));
-            Map<String,Object> customer=item.getValue();
-            boolean canContact=Boolean.TRUE.equals(customer.get("can_contact"));
-            String phone=canContact?Objects.toString(customer.get("phone"),""):"";
-            String address=canContact?Objects.toString(customer.get("address"),""):"";
-            var customerOrders=groupedOrders.getOrDefault(id,List.of());
-            if(customerOrders.isEmpty()) {
-                rows.add(new CrmOrderWorkbook.Row(id,Objects.toString(customer.get("name"),""),expiry,notes,
-                        phone,address,null,null,null,null,null,null));
-                continue;
-            }
-            for(var order:customerOrders) rows.add(new CrmOrderWorkbook.Row(id,
-                    Objects.toString(customer.get("name"),""),expiry,notes,phone,address,
-                    "PERSON".equals(customer.get("kind"))?Objects.toString(customer.get("name"),""):null,
-                    order.orderNumber(),order.amount(),order.paid(),order.status(),order.paymentStatus()));
-        }
-        return new CrmOrderWorkbook.Export(rows,customers.size(),orders.size());
-    }
-    private String paymentStatus(String status) {
-        if(status==null)return null;
-        return switch(status.trim()) {
-            case "已支付","待支付","未支付","支付中","支付失败","部分支付","已退款" -> status.trim();
-            default -> null;
-        };
+    @Transactional
+    public Map<String,Long> registerMallMember(long actor, CrmMallMembers.Member member) {
+        return new CrmMallMembers(db,access).register(actor,member);
     }
 
-    private Object[] buildExportParameters(Collection<Long> customers,long actor) {
-        var parameters=new ArrayList<Object>(customers);
-        parameters.add(actor);
-        return parameters.toArray();
+    public List<Map<String,Object>> mallCandidates(long actor,long customer,String query) {
+        return new CrmMallMembers(db,access).candidates(actor,customer,query);
     }
+
+    @Transactional
+    public void linkMallMember(long actor,long customer,Map<String,Object> data) {
+        fields(data,"member_id","revision","member_revision");
+        new CrmMallMembers(db,access).link(actor,customer,number(data.get("member_id")),
+                revision(data.get("revision")),revision(data.get("member_revision")));
+    }
+
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public CrmOrderWorkbook.Export exportableOrders(long actor,String query,String kind,Long owner) {
+        return new CrmMallExport(db).collect(actor,"FOUNDER".equals(access.role(actor)),query,kind,owner);
+    }
+
     public List<Map<String,Object>> filteredBusinesses(long actor,String query,String kind,Long employee,Long owner,Long participant,Long customer,Long task) {
         access.role(actor);
         if(customer!=null&&!access.customer(actor,customer,false))return List.of();
@@ -380,19 +401,21 @@ public class CrmService {
             .filter(r->customer==null||db.queryForObject("SELECT COUNT(*) FROM crm_business_customers WHERE business_id=? AND customer_id=?",Integer.class,r.get("id"),customer)>0)
             .filter(r->task==null||db.queryForObject("SELECT COUNT(*) FROM crm_business_tasks WHERE business_id=? AND task_id=?",Integer.class,r.get("id"),task)>0).toList();
     }
-    private List<Map<String,Object>> services(long actor,long customer) {
-        var list=db.queryForList("""
-                SELECT s.*, m.name AS membership_name, e.name AS entitlement_name FROM crm_services s
+    private List<Map<String,Object>> services(long customer) {
+        return db.queryForList("""
+                SELECT s.id,s.customer_id,s.membership_id,s.entitlement_id,s.name,s.occurred_on,
+                    s.status,s.quantity,s.notes,s.created_by,s.venue,s.guests,m.name AS membership_name, e.name AS entitlement_name,
+                    COALESCE(NULLIF(TRIM(u.real_name),''),u.username) AS recorded_by FROM crm_services s
+                JOIN users u ON u.id=s.created_by
                 LEFT JOIN crm_memberships m ON m.id=s.membership_id AND m.customer_id=s.customer_id
                 LEFT JOIN crm_entitlements e ON e.id=s.entitlement_id AND e.customer_id=s.customer_id
                 WHERE s.customer_id=? ORDER BY s.occurred_on DESC,s.id DESC
                 """,customer);
-        return list.stream().filter(r->r.get("business_id")==null||access.business(actor,((Number)r.get("business_id")).longValue(),false)).toList();
     }
     public Map<String,Object> serviceDetail(long actor,long id){
         var record=row("crm_services",id);long customer=((Number)record.get("customer_id")).longValue();access.require(access.customer(actor,customer,false));
         record.put("customer_name",row("crm_customers",customer).get("name"));
-        if(record.get("business_id")!=null){long business=((Number)record.get("business_id")).longValue();access.require(access.business(actor,business,false));record.put("business_name",row("crm_businesses",business).get("name"));}
+        record.remove("business_id");
         if(record.get("membership_id")!=null)record.put("membership_name",row("crm_memberships",((Number)record.get("membership_id")).longValue()).get("name"));
         if(record.get("entitlement_id")!=null)record.put("entitlement_name",row("crm_entitlements",((Number)record.get("entitlement_id")).longValue()).get("name"));
         record.put("can_edit",false);return record;
@@ -419,14 +442,13 @@ public class CrmService {
                 id=insert("crm_entitlements",values("customer_id",customer,"membership_id",membership,"name",text(data,"name",120,true),"description",text(data,"description",1000,false)));
             }
             case "services" -> {
-                fields(data,"name","business_id","membership_id","entitlement_id","occurred_on","status","quantity","notes");
-                Long business=optional(data,"business_id"),membership=optional(data,"membership_id"),entitlement=optional(data,"entitlement_id");
-                if(business!=null) { access.require(access.business(actor,business,false));access.require(db.queryForObject("SELECT COUNT(*) FROM crm_business_customers WHERE business_id=? AND customer_id=?",Integer.class,business,customer)>0); }
+                fields(data,"name","membership_id","entitlement_id","occurred_on","status","quantity","notes");
+                Long membership=optional(data,"membership_id"),entitlement=optional(data,"entitlement_id");
                 if(membership!=null) requireRelated("crm_memberships",membership,customer);
                 if(entitlement!=null) {requireRelated("crm_entitlements",entitlement,customer);if(((Number)row("crm_entitlements",entitlement).get("archived")).intValue()!=0)throw invalid("该权益已不属于当前会员资格");if(membership==null||!Objects.equals(((Number)row("crm_entitlements",entitlement).get("membership_id")).longValue(),membership)) throw invalid("权益与会员资格不匹配");}
                 BigDecimal quantity;try {quantity=new BigDecimal(Objects.toString(data.get("quantity"),"1"));if(quantity.signum()<=0||quantity.scale()>2||quantity.compareTo(new BigDecimal("9999999999"))>0) throw invalid("数量格式错误");}catch(NumberFormatException e){throw invalid("数量格式错误");}
                 String status=text(data,"status",16,true);if(!Set.of("PLANNED","COMPLETED","CANCELLED").contains(status)) throw invalid("服务状态错误");
-                id=insert("crm_services",values("customer_id",customer,"business_id",business,"membership_id",membership,"entitlement_id",entitlement,"name",text(data,"name",160,true),"occurred_on",date(data,"occurred_on",true),"status",status,"quantity",quantity,"notes",text(data,"notes",1000,false),"created_by",actor));
+                id=insert("crm_services",values("customer_id",customer,"membership_id",membership,"entitlement_id",entitlement,"name",text(data,"name",160,true),"occurred_on",date(data,"occurred_on",true),"status",status,"quantity",quantity,"notes",text(data,"notes",1000,false),"created_by",actor));
             }
             default -> throw invalid("不支持的客户资料类型");
         }
@@ -440,12 +462,21 @@ public class CrmService {
             "party_b_address",300, "compensation",1000);
 
     @Transactional public Map<String,Object> contract(long actor,Long id,Map<String,Object> data) {
-        var allowed = new HashSet<>(CONTRACT_PARTY_FIELDS.keySet());
-        allowed.addAll(List.of("employee_id","name","starts_on","ends_on","notes","revision","signed_on","duties"));
-        fields(data,allowed.toArray(String[]::new));
         long employee=number(data.get("employee_id"));
         if(id==null) access.require(access.canCreateContract(actor,employee));else {access.require(access.contract(actor,id,true));if(((Number)row("crm_contracts",id).get("employee_id")).longValue()!=employee) throw invalid("不能变更合同人员");}
         if (id == null) employee(employee); else access.person(actor, employee);
+        return contractDetail(actor, saveContract(actor, id, employee, data));
+    }
+
+    // Only called within the account creation transaction, using the new ID returned by the account service.
+    long archiveOnboardingContract(long actor, long employee, Map<String,Object> data) {
+        return saveContract(actor, null, employee, data);
+    }
+
+    private long saveContract(long actor, Long id, long employee, Map<String,Object> data) {
+        var allowed = new HashSet<>(CONTRACT_PARTY_FIELDS.keySet());
+        allowed.addAll(List.of("employee_id","name","starts_on","ends_on","notes","revision","signed_on","duties"));
+        fields(data,allowed.toArray(String[]::new));
         LocalDate start=date(data,"starts_on",false),end=date(data,"ends_on",false);dates(start,end);
         var v=values("employee_id",employee,"name",text(data,"name",160,true),"starts_on",start,"ends_on",end,"notes",text(data,"notes",2000,false));
         if (data.containsKey("signed_on")) v.put("signed_on", date(data,"signed_on",false));
@@ -453,7 +484,7 @@ public class CrmService {
         CONTRACT_PARTY_FIELDS.forEach((field,limit)->{
             if(data.containsKey(field)) v.put(field,text(data,field,limit,false));
         });
-        if(id==null) id=insert("crm_contracts",v);else update("crm_contracts",id,data,v);audit(actor,"CONTRACT",id);return contractDetail(actor,id);
+        if(id==null) id=insert("crm_contracts",v);else update("crm_contracts",id,data,v);audit(actor,"CONTRACT",id);return id;
     }
     public List<Map<String,Object>> contracts(long actor) {
         access.role(actor);
@@ -484,7 +515,12 @@ public class CrmService {
             result.put("archived_employment",employment.isEmpty()?Map.of():employment.get(0));
         }
         result.put("contracts",visibleContracts);
-        result.put("services",db.queryForList("SELECT s.id,s.name,s.customer_id,s.business_id,s.occurred_on,s.status,s.quantity FROM crm_services s WHERE s.created_by=? OR EXISTS(SELECT 1 FROM crm_businesses b WHERE b.id=s.business_id AND (b.owner_id=? OR EXISTS(SELECT 1 FROM crm_participants p WHERE p.business_id=b.id AND p.user_id=?))) ORDER BY s.occurred_on DESC,s.id DESC",employee,employee,employee).stream().filter(s->access.customer(actor,((Number)s.get("customer_id")).longValue(),false)&&(s.get("business_id")==null||access.business(actor,((Number)s.get("business_id")).longValue(),false))).toList());return result;
+        result.put("services",db.queryForList("""
+                SELECT id,name,customer_id,occurred_on,status,quantity FROM crm_services
+                WHERE created_by=? ORDER BY occurred_on DESC,id DESC
+                """,employee).stream()
+                .filter(s->access.customer(actor,((Number)s.get("customer_id")).longValue(),false)).toList());
+        return result;
     }
     public Map<String,Object> employees(long actor,String query,String role,Long department,Long team) {
         var all=access.people(actor);
@@ -529,6 +565,8 @@ public class CrmService {
         access.admin(actor);String table=Map.of("CUSTOMER","crm_customers","BUSINESS","crm_businesses","CONTRACT","crm_contracts").get(type);
         List<Map<String,Object>> targets;
         if("EMPLOYEE".equals(type))targets=access.people(actor).stream().map(p->{var item=new LinkedHashMap<String,Object>();item.put("id",p.get("id"));item.put("name",p.get("real_name"));item.put("employee_no",p.get("employee_no"));return (Map<String,Object>)item;}).toList();
+        else if ("MALL_MEMBER".equals(type)) targets=db.queryForList(
+                "SELECT id,CONCAT(source,' / ',member_no) AS name FROM crm_mall_members WHERE customer_id IS NULL ORDER BY id DESC");
         else {if(table==null)throw invalid("对象类型错误");targets=db.queryForList("SELECT id,name FROM "+table+" ORDER BY id DESC");}
         String term=Objects.toString(q,"").trim().toLowerCase(Locale.ROOT);
         return targets.stream().filter(p->term.isEmpty()||p.values().stream().anyMatch(v->Objects.toString(v,"").toLowerCase(Locale.ROOT).contains(term))).limit(100).toList();
@@ -537,9 +575,15 @@ public class CrmService {
         access.admin(actor);fields(data,"resource_type","resource_id","user_id","permission");String type=text(data,"resource_type",16,true),permission=text(data,"permission",24,true);
         long id=number(data.get("resource_id")),user=number(data.get("user_id"));
         Map<String,String> tables=Map.of("CUSTOMER","crm_customers","BUSINESS","crm_businesses","CONTRACT","crm_contracts","EMPLOYEE","users");
-        if(!tables.containsKey(type)||!Set.of("READ","EDIT","CONTACT","ORDER","CONTRACT_READ","CONTRACT_EDIT").contains(permission)) throw invalid("授权格式错误");
-        if((Set.of("CONTACT","ORDER").contains(permission)&&!type.equals("CUSTOMER"))||(permission.startsWith("CONTRACT_")&&!type.equals("EMPLOYEE"))) throw invalid("权限与对象不匹配");
-        row(tables.get(type),id);
+        boolean privateField=Set.of("CONTACT","ORDER").contains(permission);
+        if ("MALL_MEMBER".equals(type)) {
+            if (!privateField || db.queryForList("SELECT id FROM crm_mall_members WHERE id=? AND customer_id IS NULL FOR UPDATE",
+                    Long.class,id).isEmpty()) throw invalid("请为未关联商城会员单独授权联系方式或订单，关联后按客户授权");
+        } else {
+            if(!tables.containsKey(type)||!Set.of("READ","EDIT","CONTACT","ORDER","CONTRACT_READ","CONTRACT_EDIT").contains(permission)) throw invalid("授权格式错误");
+            if((privateField&&!type.equals("CUSTOMER"))||(permission.startsWith("CONTRACT_")&&!type.equals("EMPLOYEE"))) throw invalid("权限与对象不匹配");
+            row(tables.get(type),id);
+        }
         db.queryForList("SELECT id FROM users WHERE id=? FOR UPDATE",Long.class,user);
         String recipientRole=access.role(user);
         if ("CONTRACT".equals(type) && "EDIT".equals(permission))

@@ -5,6 +5,7 @@ import com.pandora.backend.common.BusinessException;
 import com.pandora.backend.common.ErrorCode;
 import com.pandora.backend.common.FileStorageService;
 import com.pandora.backend.common.RoleChecker;
+import com.pandora.backend.crm.CrmEmployeeOnboarding;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -37,6 +38,9 @@ public class UserController {
 
     @Autowired
     private AccountCreationService accountCreationService;
+
+    @Autowired
+    private CrmEmployeeOnboarding employeeOnboarding;
 
     @Autowired
     private FileStorageService fileStorageService;
@@ -599,6 +603,14 @@ public class UserController {
         }
 
         return ResponseEntity.ok(ApiResponse.success(accountCreationService.create(request)));
+    }
+
+    @PostMapping(value = "/create-with-contract", consumes = "multipart/form-data")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> createWithContract(
+            @RequestPart("account") Map<String, Object> account,
+            @RequestPart("contract") Map<String, Object> contract,
+            @RequestPart("file") MultipartFile file) throws java.io.IOException {
+        return ResponseEntity.ok(ApiResponse.success(employeeOnboarding.create(getCurrentUserId(), account, contract, file)));
     }
 
     /**

@@ -11,6 +11,36 @@ import java.util.*;
 import static org.junit.Assert.*;
 /** Source-compiled only; not a claim of device acceptance. */
 public class CrmRecordPresentationTest {
+    @Test public void customerSummariesShowOnlyKnownBanquetStatusAtLargeFont(){
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            Context base=ApplicationProvider.getApplicationContext();
+            var config=new android.content.res.Configuration(base.getResources().getConfiguration());
+            config.fontScale=1.6f;
+            Context context=new ContextThemeWrapper(base.createConfigurationContext(config),R.style.Theme_Project_Pandora);
+            var parent=new LinearLayout(context);
+            var customer=new HashMap<String,Object>();
+            customer.put("name","张女士");customer.put("kind","PERSON");
+            customer.put("mall_linked",true);customer.put("follow_summary",List.of());
+            customer.put("last_follow","2026-12-01T14:30");customer.put("last_channel","微信沟通");
+            customer.put("next_follow","2026-12-18T10:00");customer.put("mall_expiry","2027-06-18");
+            customer.put("tags",List.of(Map.of("name","重点客户")));
+            var unknown=CrmProfileCards.customer(parent,customer,()->{});
+            measureCard(unknown,288);
+            assertFalse(unknown.getContentDescription().toString().contains("宴请未使用"));
+            customer.put("banquet_used",false);
+            var card=CrmProfileCards.customer(parent,customer,()->{});
+            measureCard(card,288);
+            var value=card.getContentDescription().toString();
+            assertTrue(value.contains("宴请未使用"));assertTrue(value.contains("重点客户"));
+            assertTrue(value.contains("微信沟通"));assertTrue(value.contains("12-18 10:00"));
+            var fields=(LinearLayout)card.findViewById(R.id.crmProfileFields);
+            for(int i=0;i<fields.getChildCount();i++){
+                var row=(LinearLayout)fields.getChildAt(i);
+                assertEquals(LinearLayout.VERTICAL,row.getOrientation());
+                assertTrue(row.getChildAt(1).getRight()<=row.getWidth());
+            }
+        });
+    }
     @Test public void alphabeticalIndexActivatesOnlyAvailableGroups() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             Context base=ApplicationProvider.getApplicationContext();
@@ -74,11 +104,11 @@ public class CrmRecordPresentationTest {
                     TextView title = card.findViewById(R.id.crmRecordTitle);
                     assertEquals(name, title.getText().toString());
                     assertEquals(0, title.getLayout().getEllipsisCount(title.getLineCount() - 1));
-                    assertTrue(card.getContentDescription().toString().contains("主负责人：王文"));
-                    assertTrue(card.getContentDescription().toString().contains("次级负责人：陈雨"));
+                    assertTrue(card.getContentDescription().toString().contains("对接人员：王文、陈雨"));
                     assertEquals(context.getString(R.string.crm_enterprise),
                             ((TextView) card.findViewById(R.id.crmProfileCategory)).getText().toString());
                     var fields = (LinearLayout) card.findViewById(R.id.crmProfileFields);
+                    assertEquals(1, fields.getChildCount());
                     var team = (LinearLayout) fields.getChildAt(0);
                     TextView value = (TextView) team.getChildAt(1);
                     assertEquals(width == 412 && fontScale == 1f ? LinearLayout.HORIZONTAL

@@ -7,6 +7,26 @@
         <el-button link type="primary" :loading="orgLoading" @click="loadOrganizations">重新加载部门与团队</el-button>
       </el-alert>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="100px" :disabled="submitting" @submit.prevent="handleSubmit">
+        <h3>签署合同</h3>
+        <el-form-item label="合同原件" required>
+          <div class="contract-file">
+            <input ref="fileInput" type="file" aria-label="选择已签署的合同"
+              accept=".pdf,.png,.jpg,.jpeg" :disabled="submitting" @change="chooseContract" />
+            <el-button v-if="original" link type="primary" @click="previewVisible = true">预览原件</el-button>
+          </div>
+          <span v-if="!original && !contractError" class="file-hint">PDF、PNG 或 JPEG，最多 5 MB。</span>
+          <span v-if="contractStatus" class="file-hint" role="status">{{ contractStatus }}</span>
+          <span v-if="contractError" class="file-error" role="alert">{{ contractError }}</span>
+        </el-form-item>
+        <el-form-item label="合同名称" prop="contract.name" :rules="[required('请输入合同名称')]">
+          <el-input v-model.trim="form.contract.name" :maxlength="fieldLimit('contracts', 'name')" />
+        </el-form-item>
+        <el-form-item v-for="[key, label, type] in agreementFields" :key="key" :label="label">
+          <el-date-picker v-if="type === 'date'" v-model="form.contract[key]" type="date" value-format="YYYY-MM-DD" />
+          <el-input v-else v-model.trim="form.contract[key]" :type="type === 'textarea' ? 'textarea' : 'text'"
+            :maxlength="fieldLimit('contracts', key)" />
+        </el-form-item>
+        <h3>员工账号</h3>
         <el-form-item label="工号" prop="employeeNo">
           <el-input v-model.trim="form.employeeNo" readonly placeholder="正在生成工号…" autocomplete="off" />
         </el-form-item>
@@ -41,18 +61,22 @@
             <el-option v-for="team in availableTeams" :key="team.id" :label="team.name" :value="team.id" />
           </el-select>
         </el-form-item>
-        <el-form-item><el-button type="primary" native-type="submit" :loading="submitting" :disabled="orgLoading || !!orgError || numberLoading || !!numberError">创建账号</el-button>
+        <el-form-item><el-button type="primary" native-type="submit" :loading="submitting" :disabled="reading || orgLoading || !!orgError || numberLoading || !!numberError">创建账号并归档</el-button>
           <el-button @click="handleReset">重置</el-button></el-form-item>
       </el-form>
     </el-card>
+    <ContractFilePreview v-model="previewVisible" :file="original" title="合同原件" />
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { hasDepartment, hasTeam } from '@/utils/organization'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { createUser } from '@/api/user'
+import { onboardEmployee } from '@/api/user'
+import ContractFilePreview from '@/components/ContractFilePreview.vue'
+import { contractMediaType } from '@/utils/contractFiles'
+import { contractSections, fieldLimit, validDates } from '@/utils/crmForms'
 import request from '@/utils/request'
 import { emptyAccountForm, teamsForDepartment, accountPayload, isFutureBirthday, birthdayFromIdCard, allocatedEmployeeNumber, validRealName, validPassword, validIdCard } from '@/utils/accountCreation'
 
@@ -60,7 +84,63 @@ const numberError = ref(''), numberLoading = ref(false)
 const archivedAccounts = ref([])
 const formRef = ref(), submitting = ref(false), orgLoading = ref(false), orgError = ref('')
 const departments = ref([]), teams = ref([])
-const form = reactive(emptyAccountForm())
+const form = reactive({ ...emptyAccountForm(), contract: {} })
+const fileInput = ref(), original = ref(), previewVisible = ref(false)
+const contractError = ref(''), contractStatus = ref(''), reading = ref(false)
+const agreementFields = contractSections.flatMap(([, fields]) => fields)
+  .filter(([key]) => !['party_b_name', 'party_b_id_number'].includes(key))
+let readingController
+let autoFilled = {}
+
+async function chooseContract(event) {
+  const file = event.target.files?.[0]
+  if (!file) return
+  readingController?.abort()
+  const controller = new AbortController()
+  readingController = controller
+  original.value = undefined
+  if (form.idCard === autoFilled.idCard && form.birthday === birthdayFromIdCard(form.idCard)) form.birthday = ''
+  Object.assign(form, Object.fromEntries(Object.entries(autoFilled)
+    .filter(([field, value]) => form[field] === value).map(([field]) => [field, ''])))
+  autoFilled = {}
+  form.contract = {}
+  contractError.value = ''
+  contractStatus.value = ''
+  reading.value = true
+  try {
+    const mediaType = await contractMediaType(file)
+    if (controller.signal.aborted) return
+    original.value = new File([file], file.name, { type: mediaType })
+    contractStatus.value = '正在此浏览器中识别合同…'
+    const { readContract } = await import('@/utils/readContract')
+    const { party_b_name: realName, party_b_id_number: idCard, ...agreement } =
+      await readContract(original.value, mediaType, controller.signal)
+    if (controller.signal.aborted) return
+    for (const [field, value] of Object.entries(agreement)) {
+      if (!form.contract[field]) form.contract[field] = value
+    }
+    for (const [field, value] of Object.entries({ realName, idCard })) {
+      if (value) {
+        form[field] = value
+        autoFilled[field] = value
+      }
+    }
+    const phone = form.contract.party_b_contact?.replace(/[\s-]/g, '')
+    if (!form.phone && /^1[3-9]\d{9}$/.test(phone)) {
+      form.phone = phone
+      autoFilled.phone = phone
+    }
+    contractStatus.value = realName || idCard || Object.keys(agreement).length
+      ? '请对照原件核对合同和账号字段，并补齐空项。'
+      : '未识别到明确的合同字段，请对照原件填写。'
+  } catch (error) {
+    if (controller.signal.aborted) return
+    contractStatus.value = ''
+    contractError.value = original.value ? '无法识别原件，请预览后填写所需字段。' : error.message
+  } finally {
+    if (!controller.signal.aborted) reading.value = false
+  }
+}
 const availableTeams = computed(() => teamsForDepartment(teams.value, form.departmentId))
 const required = (message, trigger = 'blur') => ({ required: true, message, trigger })
 const rules = {
@@ -102,7 +182,16 @@ const loadEmployeeNumber = async () => {
   finally { numberLoading.value = false }
 }
 const handleSubmit = async () => {
-  if (submitting.value || orgLoading.value || orgError.value || !formRef.value) return
+  if (submitting.value || reading.value || orgLoading.value || orgError.value || !formRef.value) return
+  if (!original.value) {
+    contractError.value = '请先选择已签署的合同原件。'
+    fileInput.value?.focus()
+    return
+  }
+  if (!validDates(form.contract)) {
+    contractError.value = '终止日期不能早于生效日期。'
+    return
+  }
   try { await formRef.value.validate() } catch { return }
   submitting.value = true
   try {
@@ -116,13 +205,25 @@ const handleSubmit = async () => {
     }
     // Preview is not a reservation; the server selects the smallest available number atomically.
     delete payload.employeeNo; delete payload.username
-    const response = await createUser(payload)
-    ElMessage.success(`账号创建成功，工号：${allocatedEmployeeNumber(response.data)}`)
+    const response = await onboardEmployee(payload, form.contract, original.value)
+    ElMessage.success(`账号和合同已归档，工号：${allocatedEmployeeNumber(response.data)}`)
     handleReset()
   } catch { /* The request interceptor displays the server validation error. */ }
   finally { submitting.value = false }
 }
-const handleReset = () => { formRef.value?.resetFields(); Object.assign(form, emptyAccountForm()); loadEmployeeNumber() }
+const handleReset = () => {
+  readingController?.abort()
+  reading.value = false
+  original.value = undefined
+  previewVisible.value = false
+  contractError.value = contractStatus.value = ''
+  autoFilled = {}
+  if (fileInput.value) fileInput.value.value = ''
+  formRef.value?.resetFields()
+  Object.assign(form, emptyAccountForm(), { contract: {} })
+  loadEmployeeNumber()
+}
+onBeforeUnmount(() => readingController?.abort())
 onMounted(() => {
   loadOrganizations(); loadEmployeeNumber()
   request.get('/user/archived').then(response => { archivedAccounts.value = response.data || [] }).catch(() => {})
@@ -134,6 +235,11 @@ onMounted(() => {
 .card-title { font-size: 18px; font-weight: bold; }
 .form-description { margin: 0 0 20px; color: var(--el-text-color-secondary); line-height: 1.6; }
 .org-error { margin-bottom: 16px; }
+.contract-file { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: 100%; }
+.contract-file input { max-width: 100%; }
+.file-hint, .file-error { line-height: 1.5; margin-top: 4px; }
+.file-hint { color: var(--el-text-color-secondary); }
+.file-error { color: var(--el-color-danger); }
 :deep(.el-select), :deep(.el-date-editor) { width: 100%; }
 @media (max-width: 600px) { .account-create-container { margin: 0; } }
 </style>

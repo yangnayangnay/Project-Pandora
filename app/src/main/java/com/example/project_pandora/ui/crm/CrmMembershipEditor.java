@@ -16,7 +16,14 @@ final class CrmMembershipEditor extends LinearLayout {
     private void render(){android.view.ViewParent parentView=getParent();android.widget.ScrollView scroll=null;while(parentView instanceof android.view.View){if(parentView instanceof android.widget.ScrollView){scroll=(android.widget.ScrollView)parentView;break;}parentView=parentView.getParent();}final var previousScroll=scroll;final int position=scroll==null?0:scroll.getScrollY();removeAllViews();for(var row:selections){
         dropdown(R.string.crm_memberships,options("memberships",0,CrmData.id(row.get("option_id"))),CrmData.text(row.get("system_name"))+" · "+CrmData.name(row),!row.containsKey("id"),option->{if(CrmData.id(option.get("id"))==0)selections.remove(row);else setQualification(row,option);render();});
         var dates=new com.example.project_pandora.ui.widget.SpacedActionRow(screen);var from=screen.secondary(R.string.crm_effective_date,()->date(row,"starts_on"));from.setText(screen.getString(R.string.crm_effective_date)+(row.get("starts_on")==null?"":"："+row.get("starts_on")));var to=screen.secondary(R.string.crm_expiry_date,()->date(row,"ends_on"));to.setText(screen.getString(R.string.crm_expiry_date)+(row.get("ends_on")==null?"":"："+row.get("ends_on")));dates.addView(from);dates.addView(to);addView(dates);
-        var included=CrmMembershipSelections.included(row,catalog);var summary=new TextView(screen);summary.setTextAppearance(R.style.TextAppearance_Pandora_BodySmall);summary.setTextColor(androidx.core.content.ContextCompat.getColor(screen,R.color.color_text_primary));summary.setPadding(0,screen.dp(8),0,screen.dp(12));var description=new StringBuilder(screen.getString(R.string.crm_included_entitlements));for(var right:included)description.append("\n· ").append(CrmData.name(right));if(included.isEmpty())description.append("\n").append(screen.getString(R.string.crm_no_included_entitlements));summary.setText(description);addView(summary,new LayoutParams(-1,-2));
+        if(CrmArchive.includesBanquet(CrmMembershipSelections.included(row,catalog))){
+            var summary=new TextView(screen);
+            summary.setTextAppearance(R.style.TextAppearance_Pandora_BodySmall);
+            summary.setTextColor(androidx.core.content.ContextCompat.getColor(screen,R.color.color_text_primary));
+            summary.setPadding(0,screen.dp(8),0,screen.dp(12));
+            summary.setText(R.string.cf_banquet_rule);
+            addView(summary,new LayoutParams(-1,-2));
+        }
 
     }
     dropdown(selections.isEmpty()?R.string.crm_memberships:R.string.crm_extra_membership,options("memberships",0,0),"",false,option->{var row=new LinkedHashMap<String,Object>();setQualification(row,option);row.put("entitlements",new ArrayList<Map<String,Object>>());selections.add(row);render();});if(previousScroll!=null)post(()->previousScroll.scrollTo(0,position));

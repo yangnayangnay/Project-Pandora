@@ -1,9 +1,28 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
+import { readFileSync } from 'node:fs'
+
+const contractLanguageModel = 'contract-ocr/chi_sim.traineddata.gz'
+const languageModelPath = resolve(__dirname, 'node_modules/@tesseract.js-data/chi_sim/4.0.0_best_int/chi_sim.traineddata.gz')
+
+function contractOcrAssets() {
+  return {
+    name: 'contract-ocr-assets',
+    configureServer(server) {
+      server.middlewares.use(`/${contractLanguageModel}`, (_request, response) => {
+        response.setHeader('Content-Type', 'application/octet-stream')
+        response.end(readFileSync(languageModelPath))
+      })
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: contractLanguageModel, source: readFileSync(languageModelPath) })
+    }
+  }
+}
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), contractOcrAssets()],
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src')
