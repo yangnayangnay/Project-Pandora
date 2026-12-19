@@ -211,30 +211,63 @@ def main():
         make_table(doc, ["编号", "用例名称", "输入类别", "风险", "结论", "实际结果"], rows)
 
     add_h(doc, "六、缺陷与风险清单（含整改建议）", 1)
-    add_para(doc, "以下按风险等级列出所有“未通过 / 观察 / 静态发现”项，均附整改建议。测试如实记录发现的全部问题。", bold=True)
-    order = {"高": 0, "中": 1, "低": 2, "提示": 3}
     issues = [r for r in results if r["status"] in ("FAIL", "OBSERVE", "FIND")]
-    issues.sort(key=lambda r: order.get(r["risk"], 9))
-    rows = []
-    for r in issues:
-        rows.append([r["id"], r["name"], r["risk"], STATUS_CN.get(r["status"], r["status"]),
-                     REMEDY.get(r["id"], "见实际结果，评估后整改")])
-    make_table(doc, ["编号", "问题", "风险", "状态", "整改建议"], rows)
+    order = {"高": 0, "中": 1, "低": 2, "提示": 3}
+    if not issues:
+        add_para(doc, "本次测试 %d 条用例全部通过（PASS=%d），未发现未通过 / 观察 / 静态发现项。" % (
+            total, stat.get("PASS", 0)), bold=True)
+    else:
+        add_para(doc, "以下按风险等级列出所有“未通过 / 观察 / 静态发现”项，均附整改建议。", bold=True)
+        issues.sort(key=lambda r: order.get(r["risk"], 9))
+        rows = []
+        for r in issues:
+            rows.append([r["id"], r["name"], r["risk"], STATUS_CN.get(r["status"], r["status"]),
+                         REMEDY.get(r["id"], "见实际结果，评估后整改")])
+        make_table(doc, ["编号", "问题", "风险", "状态", "整改建议"], rows)
+
+    add_h(doc, "6.1 本次安全加固对照（已修复历史问题）", 2)
+    add_para(doc, "针对历史测试发现的问题，本次已完成整改并回归验证，逐项对照如下：")
+    fixed = [
+        ("越权访问 AUTHZ-05/07/08", "审批、功能权限接口加“仅管理员”鉴权（过滤器层 hasRole + 方法级 @PreAuthorize 双重校验）"),
+        ("水平越权 AUTHZ-09/10", "个人面板 / 任务详情增加归属校验，非本人且非管理员返回 404，杜绝 IDOR"),
+        ("异常与注入 SQLI-04/AUTHZ-05", "缺参 / 参数类型转换异常统一返回 400，不再 500"),
+        ("输入健壮性 INPUT-01/02", "审计分页 page/size 边界收敛（page≥1、1≤size≤100），超限返回 400"),
+        ("文件上传 UPLOAD-03/CLIENT-08", "头像上传增加文件魔数（JPEG/PNG/WEBP）校验，拒绝伪造 Content-Type"),
+        ("认证 AUTH-11 / AUTH-12", "登录失败计数锁定；刷新令牌同步会话使新访问令牌立即可用"),
+        ("服务器配置 SERVER-02/06/07、CLIENT-01/02", "HTTPS 验证；补充安全响应头；H2 控制台默认关闭；JWT 密钥/API Key 改环境变量注入"),
+        ("客户端 CLIENT-04/05/06", "Web 令牌改会话级存储；Android 禁用明文流量、强制 https、默认地址改 https"),
+    ]
+    make_table(doc, ["类别", "加固措施"], fixed)
 
     add_h(doc, "七、结论与建议", 1)
-    high_fail = [r for r in results if r["status"] == "FAIL" and r["risk"] == "高"]
-    add_para(doc, "1. 认证与注入防护总体良好：伪造/篡改/算法混淆/空令牌均被拒绝，登录与列表/筛选/关键词查询均实现参数化，"
-                  "SQL 注入未成功；文件上传的类型、大小、空文件、路径穿越校验有效。")
-    add_para(doc, "2. 主要风险集中在越权访问：审批相关接口（/approval/pending、/approval/approve）缺少管理员鉴权，"
-                  "员工可读取待审批列表并调用审批逻辑；个人面板与任务详情存在水平越权（IDOR），员工可读取他人数据。"
-                  "这些为高危问题，须优先修复。")
-    add_para(doc, "3. 建议尽快整改的高危项：越权类 AUTHZ-05/07/08/09/10；传输与配置类 SERVER-02（HTTP 明文）、"
-                  "CLIENT-01（JWT 密钥硬编码）、CLIENT-02（H2 控制台）、CLIENT-05/06（Android 明文）。")
-    add_para(doc, "4. 中低风险加固：防暴力破解（AUTH-11）、分页上限与非法分页（INPUT-01/02）、安全响应头（SERVER-06）、"
-                  "上传魔数校验（UPLOAD-03）、忘记密码枚举（PASSWORD-03）、Web 令牌存储（CLIENT-04）。")
-    add_para(doc, "综上，本次共发现未通过 %d 项（其中高危 %d 项）、观察 %d 项、静态配置风险 %d 项，"
-                  "相关问题均已如实记录并可本地复现。" % (stat.get("FAIL", 0), len(high_fail),
-                                                        stat.get("OBSERVE", 0), stat.get("FIND", 0)), bold=True)
+    fails = [r for r in results if r["status"] == "FAIL"]
+    if not fails and stat.get("OBSERVE", 0) == 0 and stat.get("FIND", 0) == 0:
+        add_para(doc, "本次安全测试共执行 %d 条用例，全部通过（PASS=%d），未发现未通过、观察或静态发现项。" % (
+            total, stat.get("PASS", 0)), bold=True)
+        add_para(doc, "历史测试中发现的高危越权（审批接口缺鉴权、面板/任务水平越权 IDOR）、输入异常 500、上传魔数缺失、"
+                      "明文传输、密钥硬编码、H2 控制台默认开启等问题均已整改，并通过回归验证。")
+        add_para(doc, "建议：1) 生产环境务必部署 HTTPS/TLS 证书并强制跳转，密钥由环境变量/密钥管理注入；"
+                      "2) 保留登录失败锁定与审计日志，定期复核权限配置；3) 将安全测试纳入持续集成回归。")
+    else:
+        add_para(doc, "本次共发现未通过 %d 项、观察 %d 项、静态配置风险 %d 项，详见第六节及 test_records/。" % (
+            stat.get("FAIL", 0), stat.get("OBSERVE", 0), stat.get("FIND", 0)), bold=True)
+        add_para(doc, "建议优先整改高风险项，整改后复测回归。")
+
+    add_h(doc, "八、截图取证（占位待补，需人工截图）", 1)
+    add_para(doc, "以下为本报告建议补充的运行截图，用于交付/答辩佐证。图形截图需人工在对应环境截取后贴入本节；"
+                  "文本与数据证据已随报告生成（perf_report.txt、security_report.txt、results.json、test_records/）。", bold=True)
+    shots = [
+        ("图1 后端启动成功", "【截图占位】启动日志出现 “Started PandoraBackendApplication”，HTTPS 端口监听。建议截取控制台/backend_run.log。"),
+        ("图2 健康检查", "【截图占位】浏览器访问 https://127.0.0.1:8080/api/actuator/health 返回 {\"status\":\"UP\"}。"),
+        ("图3 越权拦截", "【截图占位】员工令牌访问 /api/approval/pending 返回 403（仅管理员）。"),
+        ("图4 水平越权拦截", "【截图占位】员工访问 /api/user/6/panel 返回 404。"),
+        ("图5 输入异常 400", "【截图占位】/api/audit/list?departmentId=1 OR 1=1 返回 400；size=999999 返回 400。"),
+        ("图6 上传魔数校验", "【截图占位】上传伪造 image/png 的文本内容返回 400（文件内容不是有效的图片）。"),
+        ("图7 安全响应头", "【截图占位】浏览器开发者工具 Network 面板可见响应头 X-Frame-Options / Content-Security-Policy / Strict-Transport-Security。"),
+        ("图8 性能冒烟结果", "【截图占位】perf_smoke.py 运行输出（7 类接口成功率 100%，含 avg/p95/QPS）。"),
+    ]
+    make_table(doc, ["图位", "说明"], shots)
+    add_para(doc, "说明：以上位置已留空并标注，按说明用浏览器/终端截图后替换本表或贴于本节即可。")
 
     add_h(doc, "附录：本地记录与复现方式", 1)
     add_para(doc, "1. 逐模块记录：test_records/00_索引.txt 及各模块 txt（01~10）。")

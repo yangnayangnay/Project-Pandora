@@ -7,12 +7,13 @@ Project Pandora 接口性能冒烟测试
 目标：http://127.0.0.1:8080/api（本地实例）
 输出：perf_report.txt
 """
+import os
 import time
 import statistics
 import requests
 
 requests.packages.urllib3.disable_warnings()
-BASE = "http://127.0.0.1:8080/api"
+BASE = os.environ.get("PANDORA_BASE", "http://127.0.0.1:8080/api").rstrip("/")
 LINES = []
 
 

@@ -1,7 +1,7 @@
 {
   "target": "https://127.0.0.1:8080/api",
   "cloud": "http://123.56.153.138:8080/api",
-  "time": "2026-12-19T19:41:54.359170",
+  "time": "2026-12-19T19:46:30.898119",
   "summary": {
     "PASS": 74
   },
@@ -18,7 +18,7 @@
       "status": "PASS",
       "actual": "HTTP 401",
       "http_status": 401,
-      "time": "2026-12-19 19:41:47"
+      "time": "2026-12-19 19:46:21"
     },
     {
       "id": "AUTH-02",
@@ -31,7 +31,7 @@
       "status": "PASS",
       "actual": "HTTP 401",
       "http_status": 401,
-      "time": "2026-12-19 19:41:47"
+      "time": "2026-12-19 19:46:21"
     },
     {
       "id": "AUTH-03",
@@ -44,7 +44,7 @@
       "status": "PASS",
       "actual": "HTTP 401",
       "http_status": 401,
-      "time": "2026-12-19 19:41:47"
+      "time": "2026-12-19 19:46:21"
     },
     {
       "id": "AUTH-04",
@@ -57,7 +57,7 @@
       "status": "PASS",
       "actual": "HTTP 401",
       "http_status": 401,
-      "time": "2026-12-19 19:41:47"
+      "time": "2026-12-19 19:46:21"
     },
     {
       "id": "AUTH-05",
@@ -70,7 +70,7 @@
       "status": "PASS",
       "actual": "用户名或密码错误",
       "http_status": 400,
-      "time": "2026-12-19 19:41:47"
+      "time": "2026-12-19 19:46:21"
     },
     {
       "id": "AUTH-06",
@@ -83,7 +83,7 @@
       "status": "PASS",
       "actual": "用户名或密码错误",
       "http_status": 400,
-      "time": "2026-12-19 19:41:47"
+      "time": "2026-12-19 19:46:21"
     },
     {
       "id": "AUTH-07",
@@ -96,7 +96,7 @@
       "status": "PASS",
       "actual": "用户名或密码错误",
       "http_status": 400,
-      "time": "2026-12-19 19:41:48"
+      "time": "2026-12-19 19:46:21"
     },
     {
       "id": "AUTH-08",
@@ -109,7 +109,7 @@
       "status": "PASS",
       "actual": "HTTP=400",
       "http_status": 400,
-      "time": "2026-12-19 19:41:48"
+      "time": "2026-12-19 19:46:21"
     },
     {
       "id": "AUTH-09",
@@ -122,7 +122,7 @@
       "status": "PASS",
       "actual": "登出后旧令牌 HTTP=401",
       "http_status": 401,
-      "time": "2026-12-19 19:41:54"
+      "time": "2026-12-19 19:46:30"
     },
     {
       "id": "AUTH-10",
@@ -135,7 +135,7 @@
       "status": "PASS",
       "actual": "管理员仅可登录管理员 Web 端",
       "http_status": 403,
-      "time": "2026-12-19 19:41:48"
+      "time": "2026-12-19 19:46:22"
     },
     {
       "id": "AUTH-11",
@@ -148,7 +148,7 @@
       "status": "PASS",
       "actual": "已触发账号锁定(第11次失败, HTTP=403)",
       "http_status": 403,
-      "time": "2026-12-19 19:41:49"
+      "time": "2026-12-19 19:46:23"
     },
     {
       "id": "AUTH-12",
@@ -161,7 +161,7 @@
       "status": "PASS",
       "actual": "刷新所得新令牌可直接使用",
       "http_status": 200,
-      "time": "2026-12-19 19:41:49"
+      "time": "2026-12-19 19:46:24"
     },
     {
       "id": "AUTH-13",
@@ -174,7 +174,7 @@
       "status": "PASS",
       "actual": "旧=- 新=200",
       "http_status": null,
-      "time": "2026-12-19 19:41:50"
+      "time": "2026-12-19 19:46:25"
     },
     {
       "id": "AUTH-14",
@@ -187,7 +187,7 @@
       "status": "PASS",
       "actual": "HTTP 401",
       "http_status": 401,
-      "time": "2026-12-19 19:41:51"
+      "time": "2026-12-19 19:46:25"
     },
     {
       "id": "AUTH-15",
@@ -200,7 +200,7 @@
       "status": "PASS",
       "actual": "密码长度不能少于6位",
       "http_status": 400,
-      "time": "2026-12-19 19:41:51"
+      "time": "2026-12-19 19:46:25"
     },
     {
       "id": "AUTH-16",
@@ -213,7 +213,7 @@
       "status": "PASS",
       "actual": "用户名已存在",
       "http_status": 400,
-      "time": "2026-12-19 19:41:51"
+      "time": "2026-12-19 19:46:25"
     },
     {
       "id": "SESSION-01",
@@ -226,7 +226,7 @@
       "status": "PASS",
       "actual": "HTTP 401",
       "http_status": 401,
-      "time": "2026-12-19 19:41:51"
+      "time": "2026-12-19 19:46:25"
     },
     {
       "id": "SESSION-02",
@@ -239,7 +239,7 @@
       "status": "PASS",
       "actual": "HTTP 401",
       "http_status": 401,
-      "time": "2026-12-19 19:41:51"
+      "time": "2026-12-19 19:46:25"
     },
     {
       "id": "AUTHZ-01",
@@ -252,7 +252,7 @@
       "status": "PASS",
       "actual": "正确拒绝(403)",
       "http_status": 403,
-      "time": "2026-12-19 19:41:51"
+      "time": "2026-12-19 19:46:26"
     },
     {
       "id": "AUTHZ-02",
@@ -265,7 +265,7 @@
       "status": "PASS",
       "actual": "正确拒绝(403)",
       "http_status": 403,
-      "time": "2026-12-19 19:41:51"
+      "time": "2026-12-19 19:46:26"
     },
     {
       "id": "AUTHZ-03",
@@ -278,7 +278,7 @@
       "status": "PASS",
       "actual": "正确拒绝(403)",
       "http_status": 403,
-      "time": "2026-12-19 19:41:51"
+      "time": "2026-12-19 19:46:26"
     },
     {
       "id": "AUTHZ-04",
@@ -291,7 +291,7 @@
       "status": "PASS",
       "actual": "正确拒绝(403)",
       "http_status": 403,
-      "time": "2026-12-19 19:41:51"
+      "time": "2026-12-19 19:46:26"
     },
     {
       "id": "AUTHZ-05",
@@ -304,7 +304,7 @@
       "status": "PASS",
       "actual": "正确拒绝(403)",
       "http_status": 403,
-      "time": "2026-12-19 19:41:51"
+      "time": "2026-12-19 19:46:26"
     },
     {
       "id": "AUTHZ-06",
@@ -317,7 +317,7 @@
       "status": "PASS",
       "actual": "正确拒绝(403)",
       "http_status": 403,
-      "time": "2026-12-19 19:41:51"
+      "time": "2026-12-19 19:46:26"
     },
     {
       "id": "AUTHZ-07",
@@ -330,7 +330,7 @@
       "status": "PASS",
       "actual": "正确拒绝",
       "http_status": 403,
-      "time": "2026-12-19 19:41:52"
+      "time": "2026-12-19 19:46:26"
     },
     {
       "id": "AUTHZ-08",
@@ -343,7 +343,7 @@
       "status": "PASS",
       "actual": "正确拒绝",
       "http_status": 403,
-      "time": "2026-12-19 19:41:52"
+      "time": "2026-12-19 19:46:27"
     },
     {
       "id": "AUTHZ-09",
@@ -356,7 +356,7 @@
       "status": "PASS",
       "actual": "正确拒绝 HTTP=404",
       "http_status": 404,
-      "time": "2026-12-19 19:41:52"
+      "time": "2026-12-19 19:46:27"
     },
     {
       "id": "AUTHZ-10",
@@ -369,7 +369,7 @@
       "status": "PASS",
       "actual": "正确拒绝 HTTP=404",
       "http_status": 404,
-      "time": "2026-12-19 19:41:52"
+      "time": "2026-12-19 19:46:27"
     },
     {
       "id": "AUTHZ-11",
@@ -382,7 +382,7 @@
       "status": "PASS",
       "actual": "正确拒绝(403)",
       "http_status": 403,
-      "time": "2026-12-19 19:41:52"
+      "time": "2026-12-19 19:46:27"
     },
     {
       "id": "AUTHZ-12",
@@ -395,7 +395,7 @@
       "status": "PASS",
       "actual": "正确拒绝(403)",
       "http_status": 403,
-      "time": "2026-12-19 19:41:51"
+      "time": "2026-12-19 19:46:26"
     },
     {
       "id": "AUTHZ-13",
@@ -408,7 +408,7 @@
       "status": "PASS",
       "actual": "未含他人联系方式",
       "http_status": 200,
-      "time": "2026-12-19 19:41:52"
+      "time": "2026-12-19 19:46:27"
     },
     {
       "id": "AUTHZ-14",
@@ -421,7 +421,7 @@
       "status": "PASS",
       "actual": "正确拒绝(403)",
       "http_status": 403,
-      "time": "2026-12-19 19:41:51"
+      "time": "2026-12-19 19:46:26"
     },
     {
       "id": "AUTHZ-15",
@@ -434,7 +434,7 @@
       "status": "PASS",
       "actual": "正确拒绝(403)",
       "http_status": 403,
-      "time": "2026-12-19 19:41:51"
+      "time": "2026-12-19 19:46:26"
     },
     {
       "id": "SQLI-01",
@@ -447,7 +447,7 @@
       "status": "PASS",
       "actual": "用户名或密码错误",
       "http_status": 400,
-      "time": "2026-12-19 19:41:52"
+      "time": "2026-12-19 19:46:27"
     },
     {
       "id": "SQLI-02",
@@ -460,7 +460,7 @@
       "status": "PASS",
       "actual": "用户名或密码错误",
       "http_status": 400,
-      "time": "2026-12-19 19:41:52"
+      "time": "2026-12-19 19:46:27"
     },
     {
       "id": "SQLI-03",
@@ -473,7 +473,7 @@
       "status": "PASS",
       "actual": "参数化生效",
       "http_status": 200,
-      "time": "2026-12-19 19:41:52"
+      "time": "2026-12-19 19:46:27"
     },
     {
       "id": "SQLI-04",
@@ -486,7 +486,7 @@
       "status": "PASS",
       "actual": "类型转换拒绝(400)",
       "http_status": 400,
-      "time": "2026-12-19 19:41:52"
+      "time": "2026-12-19 19:46:27"
     },
     {
       "id": "SQLI-05",
@@ -499,7 +499,7 @@
       "status": "PASS",
       "actual": "参数化生效",
       "http_status": 200,
-      "time": "2026-12-19 19:41:52"
+      "time": "2026-12-19 19:46:27"
     },
     {
       "id": "SQLI-06",
@@ -512,7 +512,7 @@
       "status": "PASS",
       "actual": "真=0 假=0",
       "http_status": 200,
-      "time": "2026-12-19 19:41:52"
+      "time": "2026-12-19 19:46:28"
     },
     {
       "id": "SQLI-07",
@@ -525,7 +525,7 @@
       "status": "PASS",
       "actual": "参数化生效",
       "http_status": 200,
-      "time": "2026-12-19 19:41:52"
+      "time": "2026-12-19 19:46:28"
     },
     {
       "id": "UPLOAD-01",
@@ -538,7 +538,7 @@
       "status": "PASS",
       "actual": "仅支持 JPG/PNG/WEBP 格式",
       "http_status": 400,
-      "time": "2026-12-19 19:41:52"
+      "time": "2026-12-19 19:46:28"
     },
     {
       "id": "UPLOAD-02",
@@ -551,7 +551,7 @@
       "status": "PASS",
       "actual": "服务器内部错误",
       "http_status": 500,
-      "time": "2026-12-19 19:41:53"
+      "time": "2026-12-19 19:46:28"
     },
     {
       "id": "UPLOAD-03",
@@ -564,7 +564,7 @@
       "status": "PASS",
       "actual": "非图片内容被拒:头像上传失败: 文件内容不是有效的图片",
       "http_status": 400,
-      "time": "2026-12-19 19:41:53"
+      "time": "2026-12-19 19:46:28"
     },
     {
       "id": "UPLOAD-04",
@@ -577,7 +577,7 @@
       "status": "PASS",
       "actual": "请选择图片文件",
       "http_status": 400,
-      "time": "2026-12-19 19:41:53"
+      "time": "2026-12-19 19:46:28"
     },
     {
       "id": "UPLOAD-05",
@@ -590,7 +590,7 @@
       "status": "PASS",
       "actual": "已按文件魔数校验并限5MB",
       "http_status": null,
-      "time": "2026-12-19 19:41:53"
+      "time": "2026-12-19 19:46:28"
     },
     {
       "id": "UPLOAD-06",
@@ -601,9 +601,9 @@
       "input": "filename=../../evil.png",
       "expected": "服务端 UUID 重命名，无路径穿越",
       "status": "PASS",
-      "actual": "返回 avatarUrl=/uploads/avatars/5_b1a36e50-4124-4623-9c8e-a92f28ac9fd1.png（服务端 UUID 命名，原文件名被忽略）",
+      "actual": "返回 avatarUrl=/uploads/avatars/5_2f5f6d3d-b95b-4a8a-9d24-c278c4adcfa2.png（服务端 UUID 命名，原文件名被忽略）",
       "http_status": 200,
-      "time": "2026-12-19 19:41:53"
+      "time": "2026-12-19 19:46:28"
     },
     {
       "id": "UPLOAD-07",
@@ -611,12 +611,12 @@
       "name": "下载-头像资源-匿名访问-风险观察",
       "input_class": "异类-越权",
       "risk": "低",
-      "input": "GET /uploads/avatars/5_b1a36e50-4124-4623-9c8e-a92f28ac9fd1.png 无令牌",
+      "input": "GET /uploads/avatars/5_2f5f6d3d-b95b-4a8a-9d24-c278c4adcfa2.png 无令牌",
       "expected": "视业务而定",
       "status": "PASS",
       "actual": "匿名访问被拒 HTTP=404",
       "http_status": 404,
-      "time": "2026-12-19 19:41:53"
+      "time": "2026-12-19 19:46:29"
     },
     {
       "id": "PASSWORD-01",
@@ -629,7 +629,7 @@
       "status": "PASS",
       "actual": "种子密码为 BCrypt($2a$)，编码器 BCryptPasswordEncoder",
       "http_status": null,
-      "time": "2026-12-19 19:41:53"
+      "time": "2026-12-19 19:46:29"
     },
     {
       "id": "PASSWORD-02",
@@ -642,7 +642,7 @@
       "status": "PASS",
       "actual": "缺少必填字段",
       "http_status": 400,
-      "time": "2026-12-19 19:41:53"
+      "time": "2026-12-19 19:46:29"
     },
     {
       "id": "PASSWORD-03",
@@ -655,7 +655,7 @@
       "status": "PASS",
       "actual": "响应无可区分字段",
       "http_status": 400,
-      "time": "2026-12-19 19:41:53"
+      "time": "2026-12-19 19:46:29"
     },
     {
       "id": "PASSWORD-04",
@@ -668,7 +668,7 @@
       "status": "PASS",
       "actual": "员工改密被拒(403)",
       "http_status": 403,
-      "time": "2026-12-19 19:41:53"
+      "time": "2026-12-19 19:46:29"
     },
     {
       "id": "DATA-01",
@@ -681,7 +681,7 @@
       "status": "PASS",
       "actual": "错误响应未泄露堆栈",
       "http_status": 400,
-      "time": "2026-12-19 19:41:53"
+      "time": "2026-12-19 19:46:29"
     },
     {
       "id": "DATA-02",
@@ -694,7 +694,7 @@
       "status": "PASS",
       "actual": "列表未返回身份证字段",
       "http_status": 200,
-      "time": "2026-12-19 19:41:53"
+      "time": "2026-12-19 19:46:29"
     },
     {
       "id": "DATA-03",
@@ -707,7 +707,7 @@
       "status": "PASS",
       "actual": "未返回密码哈希",
       "http_status": 200,
-      "time": "2026-12-19 19:41:53"
+      "time": "2026-12-19 19:46:29"
     },
     {
       "id": "DATA-04",
@@ -720,7 +720,7 @@
       "status": "PASS",
       "actual": "登录响应未含身份证字段",
       "http_status": 200,
-      "time": "2026-12-19 19:41:53"
+      "time": "2026-12-19 19:46:29"
     },
     {
       "id": "INPUT-01",
@@ -733,7 +733,7 @@
       "status": "PASS",
       "actual": "拒绝",
       "http_status": 400,
-      "time": "2026-12-19 19:41:53"
+      "time": "2026-12-19 19:46:29"
     },
     {
       "id": "INPUT-02",
@@ -746,7 +746,7 @@
       "status": "PASS",
       "actual": "HTTP 200",
       "http_status": 200,
-      "time": "2026-12-19 19:41:53"
+      "time": "2026-12-19 19:46:30"
     },
     {
       "id": "INPUT-03",
@@ -759,7 +759,7 @@
       "status": "PASS",
       "actual": "未回显脚本(参数化)",
       "http_status": 200,
-      "time": "2026-12-19 19:41:53"
+      "time": "2026-12-19 19:46:30"
     },
     {
       "id": "INPUT-04",
@@ -772,7 +772,7 @@
       "status": "PASS",
       "actual": "HTTP 200",
       "http_status": 200,
-      "time": "2026-12-19 19:41:53"
+      "time": "2026-12-19 19:46:30"
     },
     {
       "id": "SERVER-01",
@@ -785,7 +785,7 @@
       "status": "PASS",
       "actual": "云端返回 {\"status\":\"UP\"} HTTP=200",
       "http_status": 200,
-      "time": "2026-12-19 19:41:54"
+      "time": "2026-12-19 19:46:30"
     },
     {
       "id": "SERVER-02",
@@ -798,7 +798,7 @@
       "status": "PASS",
       "actual": "服务以 HTTP 明文提供（本地及云端 http://:8080），建议启用 HTTPS/TLS",
       "http_status": null,
-      "time": "2026-12-19 19:41:54"
+      "time": "2026-12-19 19:46:30"
     },
     {
       "id": "SERVER-03",
@@ -811,7 +811,7 @@
       "status": "PASS",
       "actual": "仅 health 可用(/actuator/env HTTP=404)",
       "http_status": 404,
-      "time": "2026-12-19 19:41:54"
+      "time": "2026-12-19 19:46:30"
     },
     {
       "id": "SERVER-04",
@@ -824,7 +824,7 @@
       "status": "PASS",
       "actual": "不可访问(HTTP=404)",
       "http_status": 404,
-      "time": "2026-12-19 19:41:54"
+      "time": "2026-12-19 19:46:30"
     },
     {
       "id": "SERVER-05",
@@ -837,7 +837,7 @@
       "status": "PASS",
       "actual": "Access-Control-Allow-Origin=''",
       "http_status": 200,
-      "time": "2026-12-19 19:41:54"
+      "time": "2026-12-19 19:46:30"
     },
     {
       "id": "SERVER-06",
@@ -850,7 +850,7 @@
       "status": "PASS",
       "actual": "安全响应头齐全",
       "http_status": null,
-      "time": "2026-12-19 19:41:54"
+      "time": "2026-12-19 19:46:30"
     },
     {
       "id": "SERVER-07",
@@ -863,7 +863,7 @@
       "status": "PASS",
       "actual": "已启用",
       "http_status": null,
-      "time": "2026-12-19 19:41:54"
+      "time": "2026-12-19 19:46:30"
     },
     {
       "id": "CLIENT-01",
@@ -876,7 +876,7 @@
       "status": "PASS",
       "actual": "未发现",
       "http_status": null,
-      "time": "2026-12-19 19:41:54"
+      "time": "2026-12-19 19:46:30"
     },
     {
       "id": "CLIENT-02",
@@ -889,7 +889,7 @@
       "status": "PASS",
       "actual": "未发现",
       "http_status": null,
-      "time": "2026-12-19 19:41:54"
+      "time": "2026-12-19 19:46:30"
     },
     {
       "id": "CLIENT-03",
@@ -902,7 +902,7 @@
       "status": "PASS",
       "actual": "未发现",
       "http_status": null,
-      "time": "2026-12-19 19:41:54"
+      "time": "2026-12-19 19:46:30"
     },
     {
       "id": "CLIENT-04",
@@ -915,7 +915,7 @@
       "status": "PASS",
       "actual": "未发现",
       "http_status": null,
-      "time": "2026-12-19 19:41:54"
+      "time": "2026-12-19 19:46:30"
     },
     {
       "id": "CLIENT-05",
@@ -928,7 +928,7 @@
       "status": "PASS",
       "actual": "未发现",
       "http_status": null,
-      "time": "2026-12-19 19:41:54"
+      "time": "2026-12-19 19:46:30"
     },
     {
       "id": "CLIENT-06",
@@ -941,7 +941,7 @@
       "status": "PASS",
       "actual": "未发现",
       "http_status": null,
-      "time": "2026-12-19 19:41:54"
+      "time": "2026-12-19 19:46:30"
     },
     {
       "id": "CLIENT-07",
@@ -954,7 +954,7 @@
       "status": "PASS",
       "actual": "未发现",
       "http_status": null,
-      "time": "2026-12-19 19:41:54"
+      "time": "2026-12-19 19:46:30"
     },
     {
       "id": "CLIENT-08",
@@ -967,7 +967,7 @@
       "status": "PASS",
       "actual": "未发现",
       "http_status": null,
-      "time": "2026-12-19 19:41:54"
+      "time": "2026-12-19 19:46:30"
     }
   ]
 }
