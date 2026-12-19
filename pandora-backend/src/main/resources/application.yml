@@ -24,7 +24,7 @@ spring:
       minimum-idle: 5  # 最小空闲连接
   h2:
     console:
-      enabled: ${H2_CONSOLE_ENABLED:true}  # H2 控制台开关
+      enabled: ${H2_CONSOLE_ENABLED:false}  # H2 控制台开关（生产默认关闭）
       path: /h2-console
   jpa:
     hibernate:
@@ -48,7 +48,7 @@ spring:
 # ============================================================
 jwt:
   # 学习备注: 生产环境必须更换为强密钥
-  secret: pandora-secret-key-2026-please-change-in-production-environment
+  secret: ${JWT_SECRET:pandora-local-dev-secret-change-me-0123456789abcdef}  # 生产通过环境变量 JWT_SECRET 注入强密钥
   expiration: 86400000  # 访问令牌有效期：24小时（毫秒）
   refresh-expiration: 604800000  # 刷新令牌有效期：7天（毫秒）
 
@@ -67,7 +67,7 @@ deepseek:
 pandora:
   # R41 REQ-41-A: API 密钥三态（off/log/enforce）
   api-key:
-    mode: ${PANDORA_API_KEY_MODE:off}  # off=关闭, log=仅记录, enforce=强制校验
+    mode: ${PANDORA_API_KEY_MODE:log}  # off=关闭, log=仅记录(默认), enforce=强制校验
     value: ${PANDORA_API_KEY:}
   admin-email: ${ADMIN_EMAIL:admin@pandora.local}
   permission:

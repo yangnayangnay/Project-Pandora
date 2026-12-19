@@ -70,6 +70,17 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * 处理缺少请求参数 / 参数类型转换失败异常。
+     * 统一返回 HTTP 400 Bad Request，避免向客户端暴露 500 内部错误。
+     */
+    @ExceptionHandler({org.springframework.web.bind.MissingServletRequestParameterException.class,
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class})
+    public ResponseEntity<ApiResponse<Void>> handleBadParameter(Exception e) {
+        log.warn("Bad request parameter: {}", e.getMessage());
+        return ResponseEntity.badRequest().body(ApiResponse.error(ErrorCode.MISSING_REQUIRED_FIELD));
+    }
+
+    /**
      * 处理接口不存在异常。
      * 返回 HTTP 404 Not Found，提示客户端检查版本。
      */

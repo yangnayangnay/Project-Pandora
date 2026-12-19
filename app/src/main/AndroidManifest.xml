@@ -22,7 +22,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Project_Pandora"
         android:screenOrientation="portrait"
-        android:usesCleartextTraffic="true"
+        android:usesCleartextTraffic="false"
         android:name=".PandoraApplication"
         tools:targetApi="31">
         <activity android:name=".ui.crm.CrmActivity" android:exported="false" android:screenOrientation="portrait" />

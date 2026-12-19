@@ -133,6 +133,11 @@ public class UserController {
     @GetMapping("/{userId}/panel")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getUserPanel(@PathVariable Long userId) {
         try {
+            // 安全加固：非管理员仅可查看本人面板，防止水平越权(IDOR)
+            Long currentId = getCurrentUserId();
+            if (!"ADMIN".equals(getCurrentUserRole()) && !currentId.equals(userId)) {
+                throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+            }
             Map<String, Object> user = jdbcTemplate.queryForMap(
                     "SELECT id, username, role, department_id, team_id, avatar FROM users WHERE id = ? AND deleted = 0", userId);
             // 拦截非管理员查看管理员信息

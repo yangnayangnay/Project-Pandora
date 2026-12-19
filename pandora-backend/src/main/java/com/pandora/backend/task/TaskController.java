@@ -144,6 +144,27 @@ public class TaskController {
                     "LEFT JOIN users d ON t.dispatcher_id = d.id WHERE t.id = ? AND t.deleted = 0", taskId);
             taskTags.attach(Collections.singletonList(task));
             attachAssignees(Collections.singletonList(task));
+            // 安全加固：校验任务归属，非责任人/派发人/负责人且非管理员禁止查看(防水平越权IDOR)
+            Long currentUserId = getCurrentUserId();
+            String currentRole = jdbcTemplate.queryForObject(
+                    "SELECT role FROM users WHERE id = ?", String.class, currentUserId);
+            boolean allowed = "ADMIN".equals(currentRole);
+            if (!allowed) {
+                Object assignee = task.get("assignee_id");
+                Object dispatcher = task.get("dispatcher_id");
+                if ((assignee != null && currentUserId.equals(((Number) assignee).longValue()))
+                        || (dispatcher != null && currentUserId.equals(((Number) dispatcher).longValue()))) {
+                    allowed = true;
+                } else {
+                    Integer cnt = jdbcTemplate.queryForObject(
+                            "SELECT COUNT(*) FROM task_assignees WHERE task_id = ? AND user_id = ?",
+                            Integer.class, taskId, currentUserId);
+                    allowed = cnt != null && cnt > 0;
+                }
+            }
+            if (!allowed) {
+                throw new BusinessException(ErrorCode.NOT_FOUND, "任务不存在");
+            }
             return ResponseEntity.ok(ApiResponse.success(task));
         } catch (org.springframework.dao.EmptyResultDataAccessException e) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "任务不存在");

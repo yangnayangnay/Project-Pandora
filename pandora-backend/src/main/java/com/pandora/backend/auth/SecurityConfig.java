@@ -52,13 +52,23 @@ public class SecurityConfig {
                         // The original REQUEST is authenticated before entering a DeferredResult wait.
                         .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC).permitAll()
                         .requestMatchers("/auth/login", "/auth/register", "/auth/refresh", "/auth/forgot-password",
-                                "/actuator/**", "/h2-console/**", "/uploads/**").permitAll()
+                                "/actuator/**", "/uploads/avatars/**").permitAll()
+                        // 安全加固：审批、功能权限配置接口仅管理员可访问（过滤器层先拦截，先于参数绑定）
+                        .requestMatchers("/permission/function/**").hasRole("ADMIN")
+                        .requestMatchers("/approval/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(roleAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 // R41: ApiKeyFilter 置于 RoleAuthFilter 之前（密钥层先于 JWT 角色层）
                 .addFilterBefore(apiKeyFilter, RoleAuthFilter.class)
-                .headers(headers -> headers.frameOptions(frame -> frame.disable()));
+                .headers(headers -> headers
+                        .frameOptions(frame -> frame.sameOrigin())
+                        .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'self'"))
+                        .httpStrictTransportSecurity(hsts -> hsts
+                                .includeSubDomains(true)
+                                .maxAgeInSeconds(31536000)
+                                .requestMatcher(org.springframework.security.web.util.matcher.AnyRequestMatcher.INSTANCE))
+                        .contentTypeOptions(org.springframework.security.config.Customizer.withDefaults()));
         return http.build();
     }
 }

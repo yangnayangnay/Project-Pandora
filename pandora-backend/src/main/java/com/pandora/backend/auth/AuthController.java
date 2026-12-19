@@ -23,6 +23,12 @@ import java.util.Map;
 @RequestMapping("/auth")
 public class AuthController {
 
+    // 防暴力破解：按账号统计连续登录失败次数，达到阈值后临时锁定
+    private static final int MAX_LOGIN_FAILURES = 10;
+    private static final long LOGIN_LOCK_DURATION_MS = 15 * 60 * 1000L;
+    private final java.util.concurrent.ConcurrentHashMap<String, long[]> loginFailures =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     @Autowired
     private JwtUtil jwtUtil;
 
@@ -235,6 +241,11 @@ public class AuthController {
         if (usernameOrEmail == null || password == null || "APP".equals(clientType) && usernameOrEmail.isEmpty()) {
             throw new BusinessException(ErrorCode.MISSING_REQUIRED_FIELD);
         }
+        // 防暴力破解：账号处于锁定期内直接拒绝，即使口令正确
+        long[] lockState = loginFailures.get(usernameOrEmail);
+        if (lockState != null && lockState[1] > System.currentTimeMillis()) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "登录失败次数过多，账号已临时锁定，请稍后再试");
+        }
 
         // 先按用户名查询，Web 端支持邮箱登录
         Map<String, Object> user = findUserByUsername(usernameOrEmail);
@@ -249,9 +260,18 @@ public class AuthController {
         // 密码校验：BCrypt 匹配
         String passwordHash = (String) user.get("password_hash");
         if (!passwordEncoder.matches(password, passwordHash)) {
+            // 防暴力破解：记录失败次数，达到阈值后锁定一段时间
+            long[] state = loginFailures.computeIfAbsent(usernameOrEmail, k -> new long[]{0L, 0L});
+            state[0]++;
+            if (state[0] >= MAX_LOGIN_FAILURES) {
+                state[1] = System.currentTimeMillis() + LOGIN_LOCK_DURATION_MS;
+                state[0] = 0L;
+            }
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS,
                     "APP".equals(clientType) ? "工号或密码错误" : ErrorCode.INVALID_CREDENTIALS.getMessage());
         }
+        // 登录成功，清除失败计数
+        loginFailures.remove(usernameOrEmail);
 
         // 拦截已删除账号（deleted = 1 表示软删除）
         if (((Number) user.get("deleted")).intValue() == 1) {
@@ -355,6 +375,8 @@ public class AuthController {
         Long teamId = user.get("team_id") != null ? ((Number) user.get("team_id")).longValue() : null;
 
         String newToken = jwtUtil.generateToken(userId, username, role, departmentId, teamId);
+        // 安全加固：刷新后同步会话，使新访问令牌立即可用（旧令牌随之失效）
+        sessionStore.put(userId, newToken);
 
         Map<String, String> result = new HashMap<>();
         result.put("token", newToken);

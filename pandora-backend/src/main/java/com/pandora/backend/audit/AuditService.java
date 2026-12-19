@@ -57,6 +57,13 @@ public class AuditService {
     public Map<String, Object> queryAuditLogs(int page, int size, Long operatorId,
                                                String startTime, String endTime,
                                                String operationType, String keyword) {
+        // 安全加固：分页参数边界收敛，防止超大分页与负数分页导致的资源耗尽或异常
+        if (page < 1) page = 1;
+        if (size < 1) size = 1;
+        if (size > 100) {
+            throw new com.pandora.backend.common.BusinessException(
+                    com.pandora.backend.common.ErrorCode.BAD_REQUEST, "分页 size 超出允许范围(1-100)");
+        }
         int offset = Math.max(0, (page - 1) * size);
         StringBuilder where = new StringBuilder();
         java.util.List<Object> params = new java.util.ArrayList<>();

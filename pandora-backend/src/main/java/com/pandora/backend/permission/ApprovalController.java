@@ -16,6 +16,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/approval")
+@org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
 public class ApprovalController {
 
     @Autowired

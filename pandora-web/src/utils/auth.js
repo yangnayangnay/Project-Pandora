@@ -7,15 +7,15 @@ export function isWebRole(role) {
 }
 
 export function getToken() {
-  return localStorage.getItem(TOKEN_KEY)
+  return sessionStorage.getItem(TOKEN_KEY)
 }
 
 export function setToken(token) {
-  localStorage.setItem(TOKEN_KEY, token)
+  sessionStorage.setItem(TOKEN_KEY, token)
 }
 
 export function removeToken() {
-  localStorage.removeItem(TOKEN_KEY)
+  sessionStorage.removeItem(TOKEN_KEY)
 }
 
 export function isTokenValid() {
@@ -30,14 +30,14 @@ export function isTokenValid() {
 }
 
 export function getUser() {
-  const user = localStorage.getItem(USER_KEY)
+  const user = sessionStorage.getItem(USER_KEY)
   return user ? JSON.parse(user) : null
 }
 
 export function setUser(user) {
-  localStorage.setItem(USER_KEY, JSON.stringify(user))
+  sessionStorage.setItem(USER_KEY, JSON.stringify(user))
 }
 
 export function removeUser() {
-  localStorage.removeItem(USER_KEY)
+  sessionStorage.removeItem(USER_KEY)
 }
