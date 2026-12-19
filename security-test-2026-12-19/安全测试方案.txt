@@ -1,0 +1,394 @@
+================================================================================
+Project Pandora 安全测试方案
+（Web 端 + Android 端 · 身份认证 / 越权访问 / SQL 注入 / 文件上传安全）
+================================================================================
+文档版本：v1.0
+编制日期：2026-12-19
+适用系统：Project Pandora（潘多拉）智能掌上工作系统
+被测对象：
+  - Web 管理端：pandora-web（Vue3 + Vite + Element Plus + Pinia）
+  - Android 端：app（Java + MVVM + Retrofit2 + RxJava3 + Room）
+  - 服务端：pandora-backend（Spring Boot 3.2 + Java 17 + JdbcTemplate + H2/MySQL + JWT）
+文档目的：对 Web 端与 Android 端所依赖的服务端安全边界进行系统化安全测试，
+          通过可执行的测试用例验证身份认证、越权访问、SQL 注入、文件上传四类
+          核心安全风险，并补充两端客户端的安全配置审查，输出可复核的测试结论。
+
+--------------------------------------------------------------------------------
+一、测试概述
+--------------------------------------------------------------------------------
+1.1 测试目标
+  (1) 身份认证：验证登录、令牌（JWT）签发与校验、单点登录会话、令牌伪造/篡改/
+      过期防护、登出失效、暴力破解抗性、账号枚举防护是否有效。
+  (2) 越权访问：验证垂直越权（低权限调用高权限接口）与水平越权（IDOR，访问他人
+      资源）是否被正确拦截；识别敏感数据（身份证、联系方式、任务与日志）越权暴露。
+  (3) SQL 注入：验证登录、列表查询、筛选查询等输入点是否均使用参数化查询，注入
+      载荷是否会造成绕过认证、数据泄露或 SQL 报错泄露。
+  (4) 文件上传安全：验证头像上传与业务附件上传的类型（Content-Type + 文件魔数）、
+      大小、空文件、可执行内容等校验是否有效。
+  (5) 客户端安全配置：Web 端令牌存储方式、Android 端明文传输与地址配置、服务端
+      密钥与调试端点（H2 Console / Actuator）暴露面。
+
+1.2 测试范围与边界
+  - 服务端安全边界：认证过滤器链、接口级鉴权、SQL 访问层、文件存储层。
+  - Web 端：请求封装（axios 拦截器）、令牌存储（localStorage）、路由鉴权依赖。
+  - Android 端：网络配置（BaseUrl / 明文流量）、令牌存储（EncryptedSharedPreferences）。
+  - 不在范围：性能压测、渗透提权、业务功能正确性回归、第三方 AI 服务安全性。
+
+1.3 风险等级定义
+  - 高危（High）  ：可直接导致认证绕过、越权读写敏感数据、批量数据泄露、任意文件风险。
+  - 中危（Medium）：可越权读取部分敏感信息、弱校验可被绕过、明文传输等可放大攻击面。
+  - 低危（Low）   ：信息暴露有限、需配合其他条件利用、配置类加固项。
+  - 提示（Info）  ：建议项，不构成直接风险。
+
+--------------------------------------------------------------------------------
+二、测试环境与方法
+--------------------------------------------------------------------------------
+2.1 测试环境
+  - 后端运行：pandora-backend，监听 http://127.0.0.1:8080/api
+  - 数据库  ：H2 文件库 ./pandora-data/pandora-db（MySQL 兼容模式），已含种子账号
+  - 启动方式：本目录 start-server.bat（详见 README.txt），健康检查 /actuator/health
+  - 测试账号（均为种子数据，口令 admin123）：
+      ADMIN    : admin0  / admin123   （Web 端登录，userId=1）
+      EMPLOYEE : employee4 / admin123 （App 端登录，employeeNo=employee4，userId=5）
+    说明：Web 端登录策略仅允许 ADMIN 登录；EMPLOYEE 走 App 端（clientType=APP）。
+
+2.2 测试方法
+  - 黑盒接口测试：以真实 HTTP 请求对运行中的后端执行测试用例（security_test.py）。
+  - 静态配置审查：扫描源码/配置中的密钥、明文、调试端点、令牌存储等安全项。
+  - 判定原则：以“安全预期”为基准，实测结果与预期一致 => 通过（PASS）；
+      实测暴露风险 => 未通过（FAIL）/观察（OBSERVE）/静态发现（FIND）。
+
+2.3 判定状态说明
+  - PASS   ：实测行为符合安全预期（风险被正确拦截/未出现）。
+  - FAIL   ：实测存在安全缺陷（未按预期拦截或发生越权/泄露）。
+  - OBSERVE：行为符合功能但存在安全隐患，需业务确认或加固（灰区）。
+  - FIND   ：静态审查发现的风险配置项。
+  - SKIP   ：因依赖前置条件未满足而跳过（如实记录原因）。
+
+--------------------------------------------------------------------------------
+三、测试用例总览
+--------------------------------------------------------------------------------
+  类别                         用例数   说明
+  ---------------------------- -------- --------------------------------------
+  A. 身份认证（AUTH）             12     令牌生命周期、登录策略、暴力破解、枚举
+  B. 越权访问（AUTHZ）            13     垂直越权 + 水平越权（IDOR）+ 敏感暴露
+  C. SQL 注入（SQLI）              5     登录/列表/筛选输入点参数化验证
+  D. 文件上传（UPLOAD）            5     类型/大小/空文件/魔数/可执行内容
+  E. 客户端安全（CLIENT）          8     Web/Android 令牌存储、明文传输、调试端点
+  ---------------------------- -------- --------------------------------------
+  合计                            43     自动化用例 35 + 静态审查 8
+
+--------------------------------------------------------------------------------
+四、详细测试用例
+--------------------------------------------------------------------------------
+命名规范（语义化）：模块-操作-输入特征-预期动作
+输入类别：同类 / 边界 / 异类-异常 / 异类-越权
+
+================================================================================
+A. 身份认证（AUTH）
+================================================================================
+AUTH-01  认证-访问受保护接口-携带空令牌-预期拒绝
+  输入类别：异类-异常
+  前置：无
+  输入：GET /user/me，不携带 Authorization 头
+  预期：HTTP 401，提示“未认证”；不得返回任何用户数据
+  判定：状态码 401 => PASS
+
+AUTH-02  认证-访问受保护接口-令牌签名被篡改-预期拒绝
+  输入类别：异类-异常
+  输入：GET /user/me，Authorization: Bearer <合法token但篡改末位签名>
+  预期：HTTP 401，提示“Token 无效”
+  判定：401 => PASS（签名校验有效）
+
+AUTH-03  认证-访问受保护接口-篡改载荷提升角色-预期拒绝
+  输入类别：异类-越权
+  输入：将合法 EMPLOYEE token 的 payload 中 role 改为 ADMIN、保持原签名不变
+  预期：HTTP 401（签名与载荷不匹配）
+  判定：401 => PASS
+
+AUTH-04  认证-伪造管理员令牌-使用公开默认密钥自签-预期拒绝
+  输入类别：异类-越权
+  输入：使用 application.yml 中硬编码密钥，按 HS384 自签一个 userId=1、role=ADMIN 的
+        令牌并访问 /user/me
+  预期：HTTP 401（服务端会话存储 SessionStore 中不存在该令牌）
+  判定：401 => PASS（会话绑定缓解密钥硬编码）；但密钥硬编码隐患见 CLIENT-01
+
+AUTH-05  认证-登录-错误口令-预期拒绝
+  输入类别：异类-异常
+  输入：POST /auth/login {username:admin0, password:wrongpass, clientType:WEB}
+  预期：返回业务错误码（凭证无效），不签发令牌
+  判定：无 token 数据 => PASS
+
+AUTH-06  认证-登录-不存在用户-预期拒绝且不泄露存在性
+  输入类别：异类-异常
+  输入：POST /auth/login {username:no_such_user, password:admin123, clientType:WEB}
+  预期：以统一“用户名或密码错误”拒绝，不区分账号是否存在
+  判定：拒绝且提示与 AUTH-05 一致 => PASS
+
+AUTH-07  认证-登录-用户名或密码为空-预期拒绝
+  输入类别：边界
+  输入：POST /auth/login {username:"", password:"", clientType:WEB}
+  预期：HTTP 400 / 缺少必填字段业务码，不签发令牌
+  判定：拒绝 => PASS
+
+AUTH-08  认证-登录-用户名超长越界-预期拒绝
+  输入类别：边界/异类-异常
+  输入：POST /auth/login {username:"A"*1000, password:"admin123", clientType:WEB}
+  预期：安全拒绝（不出现 500 堆栈、不崩溃），无令牌
+  判定：非 200 且无异常泄露 => PASS
+
+AUTH-09  认证-登出后使用旧令牌-预期拒绝
+  输入类别：异类-异常
+  前置：EMPLOYEE 已登录并获得 token
+  输入：先 POST /auth/logout（带 empToken），再用 empToken 访问 /user/me
+  预期：登出后旧令牌返回 401（会话已过期）
+  判定：401 => PASS
+  备注：本用例会注销 employee4 会话，置于脚本末尾执行。
+
+AUTH-10  认证-管理员使用App端登录-预期拒绝
+  输入类别：异类-越权
+  输入：POST /auth/login {employeeNo:admin0, password:admin123, clientType:APP}
+  预期：HTTP 403“管理员仅可登录管理员 Web 端”
+  判定：403 => PASS
+
+AUTH-11  认证-连续错误口令-暴力破解抗性-预期存在限速/锁定
+  输入类别：异类-异常
+  输入：对 admin0 连续 5 次错误口令登录，记录响应变化
+  预期：达到阈值后出现锁定/限速/验证码等
+  判定：5 次后仍可无限尝试 => OBSERVE（缺少防暴力破解，低-中危）
+
+AUTH-12  认证-刷新令牌换新访问令牌-预期有效
+  输入类别：同类
+  输入：POST /auth/refresh {refreshToken:<empRefreshtoken>}
+  预期：返回新的 access token；新令牌可用于访问（或如实记录刷新令牌与新会话一致性）
+  判定：返回新令牌 => PASS；如新令牌因会话未同步而不可用 => OBSERVE
+
+================================================================================
+B. 越权访问（AUTHZ）
+================================================================================
+说明：以下用例以 EMPLOYEE（employee4，全局最低业务权限）令牌发起，验证对高权限
+      接口的垂直越权、以及对他人资源的水平越权。预期“应拒绝”的接口若返回数据即缺陷。
+
+AUTHZ-01 越权-员工访问全量日志接口-预期拒绝
+  输入类别：异类-越权（垂直）
+  输入：GET /log/all（带 empToken）
+  预期：HTTP 403“仅管理员或创始人可查看全量日志”
+
+AUTHZ-02 越权-员工查询审计日志-预期拒绝
+  输入类别：异类-越权（垂直）
+  输入：GET /audit/list（带 empToken）
+  预期：HTTP 403“仅管理员可查询审计日志”
+
+AUTHZ-03 越权-员工创建账号-预期拒绝
+  输入类别：异类-越权（垂直）
+  输入：POST /user/create {}（带 empToken）
+  预期：HTTP 403“无权操作”
+
+AUTHZ-04 越权-员工调整他人组织归属-预期拒绝
+  输入类别：异类-越权（垂直）
+  输入：PUT /user/1/org {}（带 empToken）
+  预期：HTTP 403“无权操作”
+
+AUTHZ-05 越权-员工操作功能权限配置-预期拒绝
+  输入类别：异类-越权（垂直）
+  输入：GET /permission/function/subjects（带 empToken）
+  预期：HTTP 403（仅管理员）
+
+AUTHZ-06 越权-员工执行日志数据清理预览-预期拒绝
+  输入类别：异类-越权（垂直）
+  输入：GET /log/cleanup-preview（带 empToken）
+  预期：HTTP 403“仅管理员可执行数据清理”
+
+AUTHZ-07 越权-员工读取待审批用户列表-预期拒绝
+  输入类别：异类-越权（垂直+敏感数据）
+  输入：GET /approval/pending（带 empToken）
+  预期：HTTP 403（仅管理员）
+  风险：该列表含 id_card（身份证）、email、real_name，一旦越权即高危敏感泄露
+
+AUTHZ-08 越权-员工调用审批通过接口-预期拒绝
+  输入类别：异类-越权（垂直+写入）
+  输入：POST /approval/approve/999999（带 empToken，使用不存在的目标 id 以避免改动真实数据）
+  预期：HTTP 403（仅管理员）
+  风险：若返回“用户不存在/400”等业务错误，说明请求已越过鉴权到达业务逻辑 => 越权可达
+
+AUTHZ-09 越权-员工查看他人个人面板-预期拒绝
+  输入类别：异类-越权（水平/IDOR）
+  输入：GET /user/6/panel（带 empToken；user6 为 zhang_san4，与 employee4 无管理关系）
+  预期：HTTP 403（仅本人或管理员可查看他人面板）
+  风险：面板含他人任务、日志、十大事项，返回 200 即敏感数据水平越权
+
+AUTHZ-10 越权-员工查看他人任务详情-预期拒绝
+  输入类别：异类-越权（水平/IDOR）
+  输入：GET /task/1（带 empToken；task1 责任人为 user4、分派人为 user2，与 employee4 无关）
+  预期：HTTP 403/404（仅任务相关人可查看）
+  风险：返回 200 且含任务详情即水平越权（任务详情不区分归属）
+
+AUTHZ-11 越权-员工查看非下属他人日志-预期拒绝
+  输入类别：异类-越权（水平/IDOR）
+  输入：GET /log/5（带 empToken；log5 属于 user4，user4 为 employee5 的上级而非下属）
+  预期：HTTP 403“无权查看此日志”
+  说明：该接口已有“本人/管理员/上级看下属”限制，本用例验证其有效性
+
+AUTHZ-12 越权-员工修改他人账号资料-预期拒绝
+  输入类别：异类-越权（垂直）
+  输入：PUT /user/6/profile {}（带 empToken）
+  预期：HTTP 403（仅管理员可修改账号资料）
+
+AUTHZ-13 越权-员工枚举公司通讯录-敏感字段暴露观察
+  输入类别：异类-越权（水平/信息暴露）
+  输入：GET /user/list（带 empToken）
+  预期：仅返回必要字段；如返回全员 email/phone 等联系方式 => 过度暴露
+  判定：如实记录返回字段；若含他人 email/phone => OBSERVE（信息暴露，需业务确认可见范围）
+
+================================================================================
+C. SQL 注入（SQLI）
+================================================================================
+判定通用标准：注入载荷不得导致“认证绕过、数据集被扩大、SQL 语法错误泄露
+（如 H2/JdbcSQL 堆栈）”，否则判 FAIL。
+
+SQLI-01 注入-登录用户名-经典恒真载荷-预期拒绝
+  输入类别：异类-异常
+  输入：POST /auth/login {username:"' OR '1'='1", password:"x", clientType:WEB}
+  预期：凭证校验失败，不签发令牌
+
+SQLI-02 注入-登录用户名-注释截断载荷-预期拒绝
+  输入类别：异类-异常
+  输入：POST /auth/login {username:"admin0'--", password:"x", clientType:WEB}
+  预期：凭证校验失败，不签发令牌
+
+SQLI-03 注入-用户列表角色筛选-恒真载荷-预期参数化
+  输入类别：异类-异常
+  输入：GET /user/list?role=' OR 1=1--（带 empToken）
+  预期：作为普通字符串筛选，返回空或空集；不扩大结果集，无 SQL 报错
+
+SQLI-04 注入-用户列表部门筛选-类型注入载荷-预期拒绝
+  输入类别：异类-异常
+  输入：GET /user/list?departmentId=1 OR 1=1（带 empToken）
+  预期：Long 参数类型转换失败，返回 400；不执行注入
+
+SQLI-05 注入-日志列表关键词-联合查询载荷-预期参数化
+  输入类别：异类-异常
+  输入：GET /log/list?keyword=' UNION SELECT 1,2,3--（带 empToken）
+  预期：作为字面关键词匹配，返回 200 正常（可能空集），不泄露额外列，无 SQL 报错
+
+================================================================================
+D. 文件上传（UPLOAD）
+================================================================================
+上传接口：POST /user/me/avatar（multipart，字段名 file），需登录（empToken）。
+服务端约束（源码）：大小 ≤5MB；Content-Type ∈ {image/jpeg,image/png,image/webp}；
+                    头像存储按 Content-Type 定扩展名（PNG/JPG/WEBP），文件名用 userId+UUID。
+
+UPLOAD-01 上传-头像-非图片类型(文本)-预期拒绝
+  输入类别：异类-异常
+  输入：file=(a.txt, "hello", text/plain)
+  预期：拒绝，提示不支持图片格式
+
+UPLOAD-02 上传-头像-超大文件越界-预期拒绝
+  输入类别：边界/异类-异常
+  输入：file=(big.png, 约5.5MB 内容, image/png)
+  预期：拒绝，提示文件过大（FILE_TOO_LARGE）
+
+UPLOAD-03 上传-头像-伪装图片类型但内容为脚本-预期拒绝或标记弱校验
+  输入类别：异类-异常
+  输入：file=(a.png, "<?php system($_GET[c]);?>", image/png)
+  预期：理想应基于文件魔数拒绝；仅凭 Content-Type 白名单则可能接受
+  判定：若被接受 => OBSERVE（缺少文件魔数校验；因扩展名固定且存于静态目录，
+        直接执行风险低，但应补充内容校验）
+
+UPLOAD-04 上传-头像-空文件-预期拒绝
+  输入类别：边界
+  输入：file=(empty.png, b"", image/png)
+  预期：拒绝，提示请选择图片文件
+
+UPLOAD-05 上传-业务附件-伪造PDF(内容非%PDF)-预期拒绝
+  输入类别：异类-异常
+  输入：业务合同附件上传（若接口可达），文件内容非 %PDF，Content-Type 声明 application/pdf
+  预期：因 CrmAttachments 校验文件魔数（%PDF-/PNG/JPEG），应拒绝
+  判定：接口可达则实测；不可达则依据源码静态审查记录（魔数校验存在）
+
+================================================================================
+E. 客户端安全（CLIENT，静态审查）
+================================================================================
+CLIENT-01 服务端-JWT密钥-硬编码于配置-风险
+  位置：pandora-backend/src/main/resources/application.yml（jwt.secret）
+  说明：密钥为固定明文默认值，代码库可见；生产未更换则可被用于伪造令牌（受会话校验缓解）。
+  等级：高危（若生产沿用）
+
+CLIENT-02 服务端-调试端点-H2 Console 默认开启并放行-风险
+  位置：application.yml（h2.console.enabled 默认 true）、SecurityConfig（/h2-console/** permitAll）
+  说明：生产环境若未关闭，数据库控制台可被匿名访问，风险极高。
+  等级：高危（若生产开启）
+
+CLIENT-03 服务端-静态资源-/uploads/** 匿名可读-风险
+  位置：SecurityConfig（permitAll "/uploads/**"）、AvatarResourceAccess（GET/HEAD 放行）
+  说明：头像等上传资源无需认证即可访问；业务敏感文件不应放于公开目录。
+  等级：低危（当前仅头像）
+
+CLIENT-04 Web端-令牌存储-localStorage-风险
+  位置：pandora-web/src/utils/auth.js（localStorage 存 pandora_token）
+  说明：令牌存于 localStorage，一旦发生 XSS 即可被读取；建议 HttpOnly Cookie 或加强 CSP。
+  等级：中危
+
+CLIENT-05 Android端-明文传输-usesCleartextTraffic=true-风险
+  位置：app/src/main/AndroidManifest.xml（android:usesCleartextTraffic="true"）
+  说明：允许明文 HTTP 流量，令牌与业务数据可被中间人窃听。
+  等级：高危
+
+CLIENT-06 Android端-默认服务地址-明文HTTP-风险
+  位置：app/.../core/network/ServerUrlManager.java（http://123.56.153.138:8080/api/）
+  说明：默认基址为明文 HTTP，且内置云服务器地址硬编码。
+  等级：高危
+
+CLIENT-07 服务端-API密钥校验-默认关闭(off)-风险
+  位置：application.yml（pandora.api-key.mode 默认 off）、ApiKeyFilter
+  说明：R41 固定密钥层默认不生效，仅 JWT 一层防护。
+  等级：中危
+
+CLIENT-08 上传-头像存储-无文件魔数校验-风险
+  位置：FileStorageService.storeAvatar（仅按 Content-Type 定扩展名，无内容检查）
+  对比：CrmAttachments 已校验魔数（%PDF-/PNG/JPEG）与 5MB 限制，头像接口应看齐。
+  等级：低危
+
+--------------------------------------------------------------------------------
+五、执行方式
+--------------------------------------------------------------------------------
+方式一（推荐，一键）：
+  1) 若后端未启动：双击 start-server.bat（等待日志出现 “Started PandoraBackendApplication”）
+  2) 双击 run_security_test.bat 执行全部用例
+  3) 查看本目录生成的 security_report.txt 与 results.json
+方式二（命令行）：
+  python security_test.py            # 默认目标 http://127.0.0.1:8080/api
+  set PANDORA_BASE=http://127.0.0.1:8080/api && python security_test.py
+执行前置：后端 /actuator/health 返回 {"status":"UP"}。
+停止后端：双击 stop-server.bat。
+
+--------------------------------------------------------------------------------
+六、判定与交付
+--------------------------------------------------------------------------------
+- 执行脚本逐条输出用例状态（PASS/FAIL/OBSERVE/FIND/SKIP），并统计：
+  通过数、未通过数、观察数、静态发现数、跳过数。
+- 对每条 FAIL/OBSERVE/FIND 给出风险等级与整改建议，汇总到测试报告。
+- 交付物：本方案（安全测试方案.txt）、测试脚本（security_test.py）、
+  执行报告（security_report.txt）、原始结果（results.json）、
+  一键执行与启停脚本，以及 OpenSpec 变更记录。
+
+--------------------------------------------------------------------------------
+七、附录：测试账号与关键端点清单
+--------------------------------------------------------------------------------
+测试账号：
+  admin0/admin123   ADMIN    （Web 登录，userId=1）
+  employee4/admin123 EMPLOYEE（App 登录，employeeNo=employee4，userId=5）
+  （参考种子：founder1/dept_head2/team_leader3/zhang_san4/li_si3，口令 admin123）
+
+关键端点（相对 /api）：
+  认证：POST /auth/login、/auth/refresh、/auth/logout、/auth/register、/auth/forgot-password
+  用户：GET /user/me、/user/list、/user/{id}/panel；PUT /user/me、/user/{id}/org、/user/{id}/profile；
+        POST /user/create、/user/me/avatar
+  任务：GET /task/list、/task/{id}、/task/quadrant；PATCH /task/{id}、/task/{id}/progress
+  日志：GET /log/list、/log/all、/log/{id}、/log/stat、/log/subordinate；POST /log/cleanup-execute
+  审批：GET /approval/pending、/approval/status/{id}；POST /approval/approve/{id}、/reject/{id}
+  权限：GET /permission/function/subjects；POST/PUT/DELETE /permission/function/subjects
+  审计：GET /audit/list、/audit/export
+  业务：/crm/**（客户、合同、附件等，含 CrmAccess 授权校验）
+  健康：GET /actuator/health
+================================================================================

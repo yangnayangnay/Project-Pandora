@@ -66,3 +66,11 @@ GenHash.java
 .security/
 .security/
 /pandora-private/
+# 安全测试：证书私钥 / 运行产物 / 备份 / 机器相关classpath 不入库
+*.p12
+*.p8
+*.jks
+security-test-2026-12-19/logs/
+security-test-2026-12-19/cp.txt
+security-test-2026-12-19_backup_*/
+pandora-backend/uploads/

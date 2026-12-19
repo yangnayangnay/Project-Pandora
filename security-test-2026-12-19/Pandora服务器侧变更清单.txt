@@ -1,0 +1,121 @@
+==============================================================================
+Project Pandora 安全测试 —— 服务器侧变更清单
+==============================================================================
+用途 : 本文档仅列出【需要在生产服务器 / 部署环境上操作或配置】的事项
+       (环境变量、TLS 证书、反向代理、端口等)。
+       纯代码 / 客户端改动不在此列，请见同目录
+       《Pandora安全测试问题与修复方案.txt》。
+目标服务器 : 阿里云 ECS  http://123.56.153.138:8080/api （当前 HTTP 明文）
+涉及用例   : SERVER-02, SERVER-06, SERVER-07, CLIENT-01, CLIENT-02,
+             CLIENT-06, CLIENT-07
+重要提示   : 以下每项均建议先在测试环境验证，再上线；变更前备份原配置，
+             并准备回滚方案。
+==============================================================================
+
+
+【变更 1】启用 HTTPS / TLS  （对应 SERVER-02）
+------------------------------------------------------------------------------
+现状 : 服务以 http://123.56.153.138:8080 明文提供，账号口令、JWT 令牌可被
+       中间人窃听。
+服务器操作（二选一）：
+  方案 A. 反向代理终止 TLS（推荐）
+    - 申请证书：阿里云免费 DV 证书 或 Let's Encrypt。
+    - 安装 Nginx，配置 443 监听并反向代理到本机 8080：
+        server {
+          listen 443 ssl;
+          server_name <你的域名>;
+          ssl_certificate     /etc/nginx/cert/xxx.pem;
+          ssl_certificate_key /etc/nginx/cert/xxx.key;
+          location / { proxy_pass http://127.0.0.1:8080; }
+        }
+        server { listen 80; server_name <你的域名>; return 301 https://$host$request_uri; }
+    - 安全组放行 443；如需，关闭 8080 的公网直接访问。
+  方案 B. Spring Boot 直接启用 SSL
+    - 在 application 生产配置中设置 server.ssl.enabled=true、
+      server.ssl.key-store、server.ssl.key-store-password 等，端口改 8443。
+影响 : 客户端所有 http://123.56.153.138:8080 调用需改为 https 域名。
+回滚 : 保留原 8080 直连配置，异常时切回。
+
+
+【变更 2】更换 JWT 密钥为环境变量注入  （对应 CLIENT-01）
+------------------------------------------------------------------------------
+现状 : application.yml jwt.secret 为固定明文默认值
+       (pandora-secret-key-2026-please-change-in-production-environment)，
+       源码泄露即可伪造令牌（当前靠会话校验才未被攻破）。
+前置条件 : 需先把代码中 jwt.secret 改为 ${JWT_SECRET}（属代码改动，见修复方案
+           第 9 项），改完重新部署后再在服务器设置环境变量。
+服务器操作 :
+  - 生成强随机密钥，如：openssl rand -base64 48
+  - 在服务器设置环境变量（systemd/启动脚本/Docker env 均可）：
+        JWT_SECRET=<上一步生成的随机串>
+  - 重启应用使其生效。
+影响 : 密钥变更后，所有已签发令牌失效，用户需重新登录。
+回滚 : 恢复原 JWT_SECRET 值并重启。
+
+
+【变更 3】关闭 H2 Console  （对应 CLIENT-02）
+------------------------------------------------------------------------------
+现状 : h2.console.enabled 默认 true（application.yml:26-28），且 SecurityConfig
+       放行 /h2-console/**；生产暴露数据库控制台风险高。
+服务器操作 :
+  - 生产环境设置环境变量（配置已支持，无需改代码）：
+        H2_CONSOLE_ENABLED=false
+  - 重启应用。
+  - 建议同时确认生产未使用 H2 内存/文件库，改用正式数据库。
+影响 : 关闭后 /h2-console 不再可用（生产正常无需此功能）。
+回滚 : 设为 true 并重启（仅限临时排障，排障后请再关闭）。
+
+
+【变更 4】启用 API Key 强制校验  （对应 SERVER-07 / CLIENT-07）
+------------------------------------------------------------------------------
+现状 : pandora.api-key.mode 默认 off（application.yml:69-70），密钥层未生效。
+服务器操作（配置已支持环境变量，无需改代码）：
+  - 生成一个足够长的随机 API Key。
+  - 设置环境变量：
+        PANDORA_API_KEY_MODE=enforce
+        PANDORA_API_KEY=<生成的随机 API Key>
+  - 重启应用。
+  注意 : enforce 模式下，未携带正确密钥的调用会被拒绝；需确认所有受信任客户端
+         已按约定携带密钥，否则先以 log 模式观察一段时间再切 enforce。
+影响 : 切 enforce 后，缺少正确 API Key 的请求将被拦截，可能导致旧客户端不可用。
+回滚 : 改回 PANDORA_API_KEY_MODE=off 或 log，并重启。
+
+
+【变更 5（可选）】在 Nginx 增加安全响应头  （对应 SERVER-06）
+------------------------------------------------------------------------------
+现状 : 缺少 X-Frame-Options / Content-Security-Policy / Strict-Transport-Security。
+服务器操作（若采用 Nginx 反代，可在 Nginx 层统一添加）：
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Content-Security-Policy "default-src 'self'" always;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+  说明 : HSTS 需在 HTTPS 生效后再加；若应用层已在 SecurityConfig 配置响应头，
+         此处二选一，避免重复。
+回滚 : 删除对应 add_header 行并重载 Nginx(nginx -s reload)。
+
+
+【变更 6】提供 HTTPS 访问域名 / 地址供客户端改用  （对应 CLIENT-06）
+------------------------------------------------------------------------------
+现状 : Android 默认基址硬编码 http://123.56.153.138:8080/api（明文）。
+服务器侧配合 :
+  - 变更 1 完成后，提供一个可用的 https 域名或地址（如 https://<域名>/api）。
+  - 与客户端同学确认后，客户端把默认基址改为该 https 地址（属客户端改动）。
+  - 建议域名而非裸 IP，便于后续证书与迁移。
+影响 : 客户端联调地址需同步更新。
+回滚 : 保留旧地址作为可配置项，异常时切回。
+
+
+==============================================================================
+上线检查清单（服务器侧，逐项打勾）
+------------------------------------------------------------------------------
+[ ] 变更1  HTTPS/TLS 已启用，https 可正常访问，80 自动跳转 443
+[ ] 变更2  JWT_SECRET 已替换为强随机值并重启生效
+[ ] 变更3  H2_CONSOLE_ENABLED=false 已生效，/h2-console 不可达
+[ ] 变更4  PANDORA_API_KEY_MODE=enforce + PANDORA_API_KEY 已配置并生效
+[ ] 变更5  安全响应头已添加（应用层或 Nginx 二选一）
+[ ] 变更6  已向客户端提供 https 访问地址
+[ ] 安全组/防火墙端口收敛（公网不再直接暴露 8080 明文，如可行）
+[ ] 以上变更均验证通过，且已记录回滚方式
+==============================================================================
+（文档结束）
+==============================================================================

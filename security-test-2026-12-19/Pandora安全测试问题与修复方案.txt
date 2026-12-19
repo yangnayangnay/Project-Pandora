@@ -1,0 +1,218 @@
+==============================================================================
+Project Pandora 安全测试 —— 问题汇总与修复方案
+==============================================================================
+测试来源 : security-test-2026-12-19 安全测试(v2 扩展版)，共 74 条用例
+执行时间 : 2026-12-19 01:36
+结果摘要 : PASS=53  FAIL=5  OBSERVE=6  FIND=10  SKIP=0
+说明     : 本文档汇总全部 21 项需关注问题(5 FAIL + 6 OBSERVE + 10 FIND)。
+           其中属于“代码层”的修复方案见本文档；
+           需要在生产服务器/部署环境上操作的配置或部署变更，
+           另见同目录《Pandora服务器侧变更清单.txt》。
+==============================================================================
+
+
+一、问题总览
+------------------------------------------------------------------------------
+编号        风险  结论     问题摘要
+AUTHZ-05    高    FAIL     员工访问功能权限配置接口返回 500(缺参先崩、鉴权未前置)
+AUTHZ-07    高    FAIL     员工可读待审批用户列表(含身份证)，审批接口无管理员鉴权
+AUTHZ-08    高    FAIL     员工可调用审批通过接口，越过鉴权直达业务逻辑
+AUTHZ-09    中    FAIL     员工可查看他人个人面板(水平越权 IDOR)
+AUTHZ-10    中    FAIL     员工可查看非本人任务详情(水平越权 IDOR)
+AUTH-11     中    OBSERVE  连续 5 次错误口令无限速/锁定，缺防暴力破解
+SQLI-04     中    OBSERVE  departmentId 类型注入返回 500 而非 400
+UPLOAD-03   低    OBSERVE  头像仅校验 Content-Type，无文件魔数校验
+INPUT-01    中    OBSERVE  分页 size 无上限，可拉取超大结果集
+INPUT-02    低    OBSERVE  分页 page/size=-1 触发 500
+SERVER-02   高    FIND     服务全程 HTTP 明文(本地+云端)
+SERVER-06   低    OBSERVE  缺 X-Frame-Options / CSP / HSTS 安全响应头
+SERVER-07   中    FIND     API Key 密钥层默认 off，未生效
+CLIENT-01   高    FIND     jwt.secret 硬编码固定明文默认值
+CLIENT-02   高    FIND     H2 Console 默认开启且 SecurityConfig 放行
+CLIENT-03   低    FIND     /uploads/** 匿名可读
+CLIENT-04   中    FIND     Web 端令牌存 localStorage(XSS 可窃取)
+CLIENT-05   高    FIND     Android 允许明文流量
+CLIENT-06   高    FIND     Android 默认基址硬编码 HTTP 明文地址
+CLIENT-07   中    FIND     API Key 默认关闭
+CLIENT-08   低    FIND     头像上传无魔数校验
+
+
+二、逐项问题与修复方案
+------------------------------------------------------------------------------
+
+【A 组：越权访问控制（5 项 FAIL，必须修复）】
+
+AUTHZ-05  员工 GET /permission/function/subjects  ->  实际 HTTP 500
+  问题：员工令牌请求该接口返回 500 内部错误，预期应拒绝(403)。
+  根因：PermissionController.java:39-43 虽已调用 checkAdmin()，但入参
+        @RequestParam String functionCode 为必填；员工未带参数时，Spring
+        在方法体执行前先抛参数缺失异常，被 GlobalExceptionHandler.java:86-90
+        的兜底分支转成 500，checkAdmin() 根本没执行到。
+  修复：
+    1) SecurityConfig 对 /permission/function/** 增加 hasRole("ADMIN")，
+       在过滤器层先拦截，员工访问直接 403（先于参数绑定）。
+    2) GlobalExceptionHandler 补充处理 MissingServletRequestParameterException、
+       MethodArgumentTypeMismatchException，统一返回 400，消除 500。
+
+AUTHZ-07  员工 GET /approval/pending  ->  实际 HTTP 200（泄露待审批列表）
+  问题：员工可读取待审批用户列表，返回数据中还 SELECT 了 id_card 身份证字段。
+  根因：ApprovalController.java:17-31 整个类没有任何鉴权注解；SecurityConfig
+        仅要求 authenticated()，员工登录即可访问。
+  修复：
+    1) SecurityConfig 对 /approval/** 增加 hasRole("ADMIN")。
+    2) ApprovalController 类上加 @PreAuthorize("hasRole('ADMIN')") 双保险。
+    3) （建议）列表 SQL 去掉 id_card 等敏感字段，最小化暴露。
+
+AUTHZ-08  员工 POST /approval/approve/{userId}  ->  实际 HTTP 404（已进业务逻辑）
+  问题：员工可调用审批通过接口，请求已越过鉴权到达业务逻辑(只是恰好用户不存在)。
+  根因：同 AUTHZ-07，ApprovalController.java:33-70 无管理员校验。
+  修复：与 AUTHZ-07 同处加固，员工在方法执行前即被 403。
+
+AUTHZ-09  员工 GET /user/{id}/panel  ->  实际 HTTP 200（水平越权 IDOR）
+  问题：员工可读取他人个人面板(任务/日志/十大事项)。
+  根因：UserController.java:133-160 只拦截“非管理员查看 ADMIN 用户”，
+        未校验 userId 是否本人（仅 139 行判断 role）。
+  修复：进入方法后增加归属判断——非 ADMIN 且 userId != 当前登录用户时，
+        抛 USER_NOT_FOUND 拒绝。
+        如需允许上级查看下属，改接 hierarchyService 做层级放行(待业务确认)。
+
+AUTHZ-10  员工 GET /task/{taskId}  ->  实际 HTTP 200（水平越权 IDOR）
+  问题：员工可读取非本人任务详情。
+  根因：TaskController.java:135-152 仅按 taskId 查询，无归属校验。
+  修复：查到任务后增加归属判断——当前用户属于该任务 task_assignees、或
+        assignee_id、或 dispatcher_id、或为 ADMIN 才放行，否则拒绝。
+        （判定写法可复用 TaskController.java:99-102）
+
+
+【B 组：认证与输入健壮性（OBSERVE）】
+
+AUTH-11  连续 5 次错误口令无限速/锁定（暴力破解抗性）
+  问题：连续 5 次登录失败后无锁定/限速，缺防暴力破解机制。
+  根因：AuthController.java:216-260 登录逻辑无失败计数/锁定。
+  修复：增加“同一账号连续 N(建议5)次失败锁定 M(建议15)分钟”机制；
+        可用内存 ConcurrentHashMap 临时实现，或用用户表新增
+        fail_count / lock_until 字段持久化；超限返回 429 或明确锁定提示。
+
+SQLI-04  员工 GET /user/list?departmentId=1 OR 1=1  ->  实际 HTTP 500
+  问题：非法类型的筛选参数导致 500，预期应 400 拒绝。
+  根因：departmentId 为 Long，类型转换失败抛 MethodArgumentTypeMismatchException，
+        被兜底成 500。
+  修复：同 AUTHZ-05 第 2 点，GlobalExceptionHandler 补处理类型转换异常 -> 400。
+
+INPUT-01  分页 size 超大无上限
+  问题：GET /audit/list?size=999999 未限制单页上限，存在资源消耗风险。
+  根因：AuditService.java:57-102 直接使用 size，无边界收敛。
+  修复：入口对 size 做 clamp(1..100)，page 做 max(1,page)。
+
+INPUT-02  分页 page/size=-1  ->  实际 HTTP 500
+  问题：非法分页参数导致 500，预期不应崩溃。
+  根因：AuditService.java:60 offset = Math.max(0,(page-1)*size)，size=-1 时
+        LIMIT -1 报错。
+  修复：与 INPUT-01 一并处理，page/size 入口做下限与上限收敛。
+
+
+【C 组：文件上传（魔数校验）】
+
+UPLOAD-03 / CLIENT-08  头像仅校验 Content-Type，无文件魔数校验
+  问题：声明 image/png 但内容非图片可被接收(风险较低，因扩展名固定、静态目录)。
+  根因：FileStorageService.java:32-52 storeAvatar 仅按 Content-Type 定扩展名。
+  修复：读取文件头若干字节校验魔数——JPEG(FF D8 FF)、PNG(89 50 4E 47)、
+        WEBP(RIFF....WEBP)；不符则拒绝(400)。
+
+
+【D 组：传输与安全响应头】
+
+SERVER-02 / CLIENT-05 / CLIENT-06  服务与客户端 HTTP 明文
+  问题：后端以 http://:8080 提供，Android 允许明文流量，Android 默认基址为
+        http://123.56.153.138:8080 硬编码。
+  根因：ServerUrlManager.java:35-39 默认 http；AndroidManifest.xml:25
+        usesCleartextTraffic="true"。
+  修复：
+    1) 后端启用 HTTPS/TLS（服务器侧，见《服务器侧变更清单》）。
+    2) Android 改 HTTPS、usesCleartextTraffic=false（或 network_security_config
+       仅放行调试域名）。
+    3) 客户端默认基址改 https:// 且可配置，去掉硬编码 IP。
+
+SERVER-06  缺安全响应头
+  问题：缺少 X-Frame-Options、Content-Security-Policy、Strict-Transport-Security。
+  根因：SecurityConfig.java:61 仅 frameOptions().disable()，未添加其他头。
+  修复：SecurityConfig.headers() 增加 contentSecurityPolicy、
+        httpStrictTransportSecurity；生产用 frameOptions SAMEORIGIN
+        （仅开发 H2 Console 才 disable）。也可在 Nginx 层加（见服务器清单）。
+
+
+【E 组：服务端配置风险】
+
+SERVER-07 / CLIENT-07  API Key 默认 off
+  问题：pandora.api-key.mode 默认 off，密钥校验层未生效。
+  根因：application.yml:69-70 默认值 off。
+  修复：生产设置环境变量 PANDORA_API_KEY_MODE=enforce 且配置 PANDORA_API_KEY
+        （服务器侧操作，见服务器清单）。
+
+CLIENT-01  JWT 密钥硬编码
+  问题：application.yml:51 jwt.secret 为固定明文默认值。
+  修复：代码改为 ${JWT_SECRET} 从环境变量注入；生产用强随机密钥，
+        由服务器环境变量提供（服务器侧配合，见服务器清单）。
+
+CLIENT-02  H2 Console 默认开启并放行
+  问题：application.yml:26-28 enabled 默认 true；SecurityConfig.java:55
+        放行 /h2-console/**。
+  修复：默认 H2_CONSOLE_ENABLED=false；/h2-console/** 放行只在 dev profile 保留，
+        生产移除（服务器侧设置环境变量，见服务器清单）。
+
+
+【F 组：客户端与静态资源】
+
+CLIENT-03  /uploads/** 匿名可读
+  问题：SecurityConfig.java:55 放行 /uploads/**，静态资源可被匿名读取。
+  修复：按业务确认是否需匿名；否则改为需认证访问，或头像改签名 URL。
+
+CLIENT-04  Web 端令牌存 localStorage
+  问题：pandora-web/src/utils/auth.js:10-18 token 存 localStorage，XSS 可窃取。
+  修复：改用 HttpOnly + Secure + SameSite 的 Cookie 承载令牌(后端 Set-Cookie)；
+        过渡期至少加 CSP 降低 XSS 影响。
+
+
+三、代码修改清单汇总（文件 -> 改动 -> 覆盖用例）
+------------------------------------------------------------------------------
+序号  文件                                      改动                                          覆盖用例
+1     auth/SecurityConfig.java                  /permission/function/**、/approval/** 加        AUTHZ-05/07/08,
+                                                hasRole("ADMIN")；配置安全响应头；生产收敛      SERVER-06,
+                                                h2/uploads 放行                                CLIENT-02/03
+2     common/GlobalExceptionHandler.java        补缺参/类型转换异常 -> 400                      AUTHZ-05, SQLI-04
+3     permission/ApprovalController.java        类加 @PreAuthorize("hasRole('ADMIN')")          AUTHZ-07/08
+4     user/UserController.java                  getUserPanel 加本人/管理员归属校验              AUTHZ-09
+5     task/TaskController.java                  getTask 加负责人/派发人/管理员归属校验          AUTHZ-10
+6     auth/AuthController.java                  登录失败计数 + 锁定                            AUTH-11
+7     audit/AuditService.java                   分页 page/size 边界收敛                        INPUT-01/02
+8     common/FileStorageService.java            头像文件魔数校验                               UPLOAD-03/CLIENT-08
+9     config application.yml                    改 ${JWT_SECRET}、H2 默认 false、api-key       CLIENT-01/02/07,
+                                                (注：需生产环境变量配合)                        SERVER-07
+10    pandora-web/src/utils/auth.js(+后端)      令牌改 HttpOnly Cookie                         CLIENT-04
+11    AndroidManifest.xml / ServerUrlManager     HTTPS + 关闭明文 + 可配置基址                  CLIENT-05/06
+
+  说明：涉及生产服务器环境变量、证书、反向代理等部署项，不在本清单内单独列出，
+        请见《Pandora服务器侧变更清单.txt》。
+
+
+四、需业务确认的事项
+------------------------------------------------------------------------------
+1. /approval/**、/permission/function/** 是否“仅 ADMIN”？
+   若“在职创始人(FOUNDER)”也需访问，则改为 ADMIN + FOUNDER 白名单。
+2. 个人面板 / 任务详情是否“允许上级(DEPT_HEAD/FOUNDER)查看下属”？
+   若需要，接入 hierarchyService 做层级放行；否则按“本人或 ADMIN”。
+3. /uploads/** 头像是否允许匿名访问？（影响是否改签名 URL）
+
+
+五、修复后验证方法（不涉及打包 APK）
+------------------------------------------------------------------------------
+1. 后端编译：mvn -pl pandora-backend compile 编译通过。
+2. 重跑安全测试：执行 security-test-2026-12-19 下 pentest 套件
+   (pandora_secsuite.py)，确认 5 项 FAIL 转 PASS，且原有 PASS 项不回退。
+3. 配置类/客户端配置改动：启动冒烟 + 静态复核验证。
+4. 服务器侧配置改动：按《服务器侧变更清单》逐项验证（HTTPS 可访问、
+   环境变量生效、H2 Console 不可达、API Key 强制校验生效等）。
+
+==============================================================================
+（文档结束）
+==============================================================================
