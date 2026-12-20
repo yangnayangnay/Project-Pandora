@@ -23,3 +23,9 @@
 - [x] 4.1 建立并更新本 OpenSpec 变更记录（proposal/design/tasks/specs），`openspec validate` 通过。（30 分钟）
 - [x] 4.2 提供一键 start.bat：自动启动后端→执行用例→生成 docx→释放端口。（30 分钟）
 - [x] 4.3 向用户如实汇报执行结果与全部发现的高危问题。（30 分钟）
+## 5. 设备运行时测试（2026-12-20 补充）
+
+- [x] 5.1 启动 Android 模拟器（pandora36 / API 36），安装 app-debug.apk。
+- [x] 5.2 设备侧验证：HTTPS+自签证书信任（RT-01）、错误口令拒绝（RT-02）、管理员禁 App 登录（RT-03）、明文禁止（RT-04）。
+- [x] 5.3 新增 test_records/11 设备运行时记录与截图；同步更新《安全测试方案.txt》《README.txt》。
+- [ ] 5.4 令牌存储/设备越权/登出：待提供云端有效员工账号后补测（当前 SKIP）。

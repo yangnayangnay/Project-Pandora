@@ -44,3 +44,9 @@ The suite SHALL avoid corrupting real data while proving behavior, and SHALL rep
 #### Scenario: Write-endpoint probing and logout ordering
 - **WHEN** the suite probes write interfaces or validates logout
 - **THEN** it uses non-existent target identifiers or minimal-side-effect inputs, performs logout-dependent cases last, and records all FAIL/OBSERVE/FIND findings in the report with remediation guidance
+### Requirement: Device runtime security testing
+客户端运行时安全（真机/模拟器）SHALL 作为安全测试的一部分，验证证书信任、仅 https、登录与角色拒绝策略，并如实记录因账户数据限制而跳过的用例。
+
+#### Scenario: On-device TLS trust and login rejection
+- **WHEN** the APK（内嵌自签证书，默认 https:8080）在 Android 设备/模拟器上运行
+- **THEN** 验证经 https 的请求成功（证书信任生效，非 SSL 握手失败）、错误口令被拒且无令牌、管理员账号禁止 App 登录、明文传输被配置禁止；需登录后取令牌的用例若因缺少云端有效员工账号无法执行，则记为 SKIP 并说明原因

@@ -127,13 +127,13 @@
     <!-- Round29: 服务器地址（BaseUrl）可配置化 -->
     <string name="server_config_title">服务器地址</string>
     <string name="server_config_card_title">启用服务器地址配置</string>
-    <string name="server_config_card_desc">配置 App 连接的后端服务器地址（如 http://192.168.1.100:8080），保存后立即生效；未配置时使用默认地址</string>
-    <string name="server_url_input_hint">服务器地址（如 http://192.168.1.100:8080）</string>
+    <string name="server_config_card_desc">配置 App 连接的后端服务器地址（如 https://192.168.1.100:8080），保存后立即生效；未配置时使用默认地址</string>
+    <string name="server_url_input_hint">服务器地址（如 https://192.168.1.100:8080）</string>
     <string name="server_url_input_helper">地址须以 http:// 或 https:// 开头；路径后缀 /api 自动补全，无需填写</string>
     <string name="btn_test_server">测试连接</string>
     <string name="btn_save_server">保存</string>
     <string name="btn_reset_server">恢复默认</string>
-    <string name="server_config_note">未配置时使用默认云服务器：http://123.56.153.138:8080/api/。配置仅保存在本设备。测试连接使用当前输入值直接探测，与保存操作互不影响。</string>
+    <string name="server_config_note">未配置时使用默认云服务器：https://123.56.153.138:8080/api/。配置仅保存在本设备。测试连接使用当前输入值直接探测，与保存操作互不影响。</string>
     <string name="settings_server_card_title">服务器地址</string>
     <string name="server_summary_current">当前：%1$s</string>
     <string name="server_summary_default">默认：%1$s</string>
