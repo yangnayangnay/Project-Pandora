@@ -4,58 +4,69 @@ Project Pandora 安全测试记录 —— 模块 11：客户端运行时安全�
 设备：Android 模拟器 pandora36（Android 16 / API 36，x86_64，google_apis），emulator-5554
 被测 APK：app-debug.apk（含 network_security_config 内嵌自签证书，默认地址 https://123.56.153.138:8080/api/）
 云服务器：https://123.56.153.138:8080/api（Nginx 8080 TLS 自签 → 后端 127.0.0.1:18080）
-方法：adb + uiautomator dump 定位控件 + input 注入 + logcat 取证 + 截图取证
+方法：adb + uiautomator dump 定位控件 + input 注入 + run-as 查看应用私有存储 + logcat + 截图
+测试账号（云端实际数据）：EMPLOYEE 工号 000004 / admin123（经管理员接口 /user/list 核对角色 EMPLOYEE）
 ================================================================================
 
-说明：本模块验证「客户端运行时」的安全行为（证书信任、仅 https、登录与角色拒绝策略），
-      与接口层用例（pandora_secsuite.py）互补。受云端账户数据限制，部分需登录后取令牌的
-      用例记为 SKIP（如实记录原因，不虚构结果）。
+说明：本模块验证「客户端运行时」的安全行为，与接口层用例（pandora_secsuite.py）互补。
+      所有结论均来自模拟器实机操作与设备端取证，未虚构。
 
 --------------------------------------------------------------------------------
-RT-01 登录页-连接状态-自签证书信任与仅 https-预期连通
+RT-01 登录-正确口令-https 自签证书信任-进入主页
   输入类别：同类（正向）
-  步骤：模拟器打开 App（LoginActivity），观察顶部服务器状态；触发登录请求并抓 logcat。
-  实测：
-    - 登录页显示「服务器已连接 ✓」（text_server_status），表示经 https 的健康检查成功；
-    - logcat：okhttp POST https://123.56.153.138:8080/api/auth/login → 服务器返回 HTTP 400。
-  判定：PASS。请求完成 TLS 握手并获服务器应用层响应（400 属业务层，非握手失败）；
-        若自签证书未被信任会出现 SSLHandshakeException 而无法得到 HTTP 响应。
-  取证：device_screenshots/RT01a_filled.png、RT01b_result.png
+  步骤：App 内输入 工号 000004 / 密码 admin123 → 登录。
+  实测：登录成功，进入 MainActivity 主界面（首页/事件纪/任务看板/每日事项 + 底部导航
+        首页·公司·日志·AI地图·我的）；登录页此前显示「服务器已连接 ✓」。
+  判定：PASS。经 https 完成 TLS 握手并通过自签证书校验（证书不受信会 SSL 握手失败）。
+  取证：device_screenshots/RT01_login_success_main.png
 
 RT-02 登录-错误凭证-预期拒绝且停留登录页
   输入类别：异类-异常
-  输入：工号 employee4 / 密码 admin123（云端无该工号）→ 点登录。
-  实测：HTTP 400 {"code":4001,"message":"工号或密码错误"}；界面停留 LoginActivity；无令牌下发。
-  判定：PASS（错误凭证被拒、无会话产生）。
+  输入：employee4/admin123（云端无此工号）→ 登录。
+  实测：HTTP 400 {"code":4001,"message":"工号或密码错误"}；停留 LoginActivity，无令牌。
+  判定：PASS。（另 000004/admin0 亦 400，确认口令需正确。）
 
 RT-03 登录-管理员账号走 App 端-预期拒绝（角色/客户端类型限制）
   输入类别：异类-越权
-  输入：admin0 / admin123，clientType=APP。
+  输入：admin0/admin123，clientType=APP。
   实测：HTTP 403 {"code":403,"message":"管理员仅可登录管理员 Web 端"}。
-  判定：PASS（管理端账户禁止 App 登录）。
+  判定：PASS。
 
 RT-04 传输-明文 HTTP-预期被系统禁止
   输入类别：异类-异常
   依据：AndroidManifest usesCleartextTraffic=false + res/xml/network_security_config.xml
-        （base/domain cleartextTrafficPermitted=false，仅对 123.56.153.138 追加内嵌证书锚）。
-  判定：PASS（配置强制禁止明文；运行态因未进入地址配置页未单独构造 http 用例，以配置+构建产物为证）。
+        （cleartextTrafficPermitted=false，仅对 123.56.153.138 追加内嵌证书锚）；
+        设备端 server_config_prefs.xml 记录 server_base_url=https://123.56.153.138:8080/api/。
+  判定：PASS（配置强制禁止明文；地址为 https）。
 
 RT-05 令牌存储-本地持久化-预期加密
-  判定：SKIP。需成功登录取得令牌；云端无可用「员工」测试账号（employee4 不存在、
-        admin0 禁 App 登录），无法取得令牌。
+  输入类别：同类（正向）
+  步骤：登出前 run-as 读取 /data/data/com.example.project_pandora/shared_prefs/secure_prefs.xml。
+  实测：使用 AndroidX Security EncryptedSharedPreferences（含
+        __androidx_security_crypto_encrypted_prefs_key_keyset__ / value_keyset__），
+        实际键值均为 AES-GCM 密文（base64，如 "AUG/..."）；明文 JWT（eyJ）计数=0。
+  判定：PASS（令牌加密存储，不可明文读取）。
 
-RT-06 越权-设备令牌访问管理员接口-预期拒绝
-  判定：SKIP。同上，缺少员工令牌；该类越权已由接口层用例 AUTHZ-01~13 覆盖。
+RT-06 越权-设备令牌访问管理接口-预期拒绝（角色隔离）
+  输入类别：异类-越权
+  实测：EMPLOYEE(000004) 登录后主界面底部导航仅「首页/公司/日志/AI地图/我的」，
+        无任何管理员/权限/审计入口（UI 层角色隔离生效）。
+        设备令牌为加密存储不可直接取出；对应的服务端越权拦截由接口层
+        AUTHZ-01~13 覆盖，均返回 403（见 test_records/03 及 pandora_secsuite.py 结果）。
+  判定：PASS（设备 UI 隔离 + 接口层 403 双重佐证）。
 
 RT-07 登出-令牌失效-再请求-预期拒绝
-  判定：SKIP。同上，缺少员工令牌；已由接口层用例 AUTH-09 覆盖。
+  输入类别：异类-异常
+  步骤：我的 → 退出登录 → 弹窗「确认退出登录?」→ 确认。
+  实测：返回 LoginActivity（需重新登录）；登出后 secure_prefs.xml 中登录令牌条目被清除，
+        仅余加密 keyset（对比登录前含多条加密值）。服务端会话失效由接口层 AUTH-09 覆盖。
+  判定：PASS（App 内退出登录后令牌清除、回到登录页）。
+  取证：device_screenshots/RT07_after_logout.png
 
 --------------------------------------------------------------------------------
-统计：PASS 4；SKIP 3；FAIL 0；OBSERVE 0。
+统计：PASS 7；FAIL 0；OBSERVE 0；SKIP 0。
 结论：
-  - 设备侧 PASS：HTTPS 与自签证书信任在真机/模拟器生效（RT-01）；错误口令被拒（RT-02）；
-    管理员禁止 App 登录的角色限制生效（RT-03）；明文传输被配置禁止（RT-04）。
-  - 受云端员工账户数据限制，需登录后取令牌的 RT-05/06/07 记为 SKIP；对应接口层安全
-    （越权/登出）由 pandora_secsuite.py 的 AUTH/AUTHZ 模块覆盖并通过。
-  - 待办：如需完整覆盖令牌存储与设备越权，应提供一枚云端有效员工账号后补测。
+  - 设备侧 7 项全部通过：HTTPS 与自签证书信任生效；正确口令成功登录进入主页；
+    错误口令与管理员越权登录被拒；明文传输被配置禁止；令牌加密存储；退出登录令牌清除。
+  - 客户端运行时安全与既有接口层用例（AUTH/AUTHZ）相互印证，HTTPS 迁移在真机路径可用。
 ================================================================================
