@@ -1,6 +1,5 @@
 package com.example.project_pandora.ui.crm;
 
-import android.content.Intent;
 import android.os.Bundle;
 import android.widget.LinearLayout;
 import com.example.project_pandora.R;
@@ -13,19 +12,17 @@ import static com.example.project_pandora.ui.crm.CrmData.*;
 
 final class CrmTimeline {
     private final CrmScreen screen;
-    private final String base;
     private final List<Map<String,Object>> rows;
-    private final Runnable reload;
+    private final Consumer<Map<String,Object>> complete;
     private final Consumer<Map<String,Object>> edit,download;
-    private final Consumer<Long> upload;
+    private final Consumer<Map<String,Object>> remove;
     private final LinearLayout list;
     private long author;
     private String channel="",date="";
 
-    CrmTimeline(CrmScreen screen,Map<String,Object> customer,Bundle state,Runnable reload,
-                Consumer<Map<String,Object>> edit,Consumer<Long> upload,Consumer<Map<String,Object>> download){
-        this.screen=screen;this.reload=reload;this.edit=edit;this.upload=upload;this.download=download;
-        base="crm/customers/"+id(customer.get("id"))+"/followups/";
+    CrmTimeline(CrmScreen screen,Map<String,Object> customer,Bundle state,Consumer<Map<String,Object>> complete,
+                Consumer<Map<String,Object>> edit,Consumer<Map<String,Object>> remove,Consumer<Map<String,Object>> download){
+        this.screen=screen;this.complete=complete;this.edit=edit;this.remove=remove;this.download=download;
         rows=rows(customer.get("followups"));
         list=new LinearLayout(screen);list.setOrientation(LinearLayout.VERTICAL);
         if(state!=null){
@@ -37,7 +34,6 @@ final class CrmTimeline {
         return state;
     }
     void show(){
-        screen.section(R.string.cf_follow);
         if(rows.isEmpty()){screen.text(screen.getString(R.string.cf_empty),false);return;}
         screen.body.addView(list,new LinearLayout.LayoutParams(-1,-2));
         render();
@@ -80,13 +76,13 @@ final class CrmTimeline {
     private void choose(List<String> items,Consumer<Integer> action){
         new MaterialAlertDialogBuilder(screen).setItems(items.toArray(new String[0]),(d,i)->action.accept(i)).show();
     }
-    void focus(Map<String,Object> plan){
+    void focus(long recordId){
         author=0;channel="";date="";
         render();
-        var card=list.findViewWithTag("follow/"+id(plan.get("id")));
+        var card=list.findViewWithTag("follow/"+recordId);
         if(card==null)return;
         var scroll=(android.widget.ScrollView)screen.findViewById(R.id.crmPageScroll);
-        card.post(()->{
+        androidx.core.view.OneShotPreDrawListener.add(card,()->{
             if(!card.isAttachedToWindow())return;
             var bounds=new android.graphics.Rect();
             card.getDrawingRect(bounds);
@@ -94,50 +90,50 @@ final class CrmTimeline {
             scroll.smoothScrollTo(0,bounds.top);
         });
     }
+    private String reminder(Map<String,Object> record){
+        return screen.getString(R.string.cf_next_plan,CrmArchive.reminderDate(record.get("next_at")),
+                text(record.get("next_action"))).trim();
+    }
     private Map<String,String> fields(Map<String,Object> f){
         var values=new LinkedHashMap<String,String>();
-        values.put(screen.getString(R.string.cf_when),CrmArchive.display(f.get("occurred_at")));
         CrmProfileCards.put(values,screen,R.string.cf_contact,text(f.get("contact_name")));
-        values.put(screen.getString(R.string.cf_body),text(f.get("content")));
         CrmProfileCards.put(values,screen,R.string.cf_outcome,text(f.get("outcome")));
-        if(f.get("next_at")!=null)values.put(screen.getString(R.string.cf_next),
-                screen.getString(R.string.cf_next_plan,CrmArchive.display(f.get("next_at")),text(f.get("next_action"))));
+        if(f.get("next_at")!=null&&!CrmArchive.canComplete(f))
+            values.put(screen.getString(f.get("done_at")==null?R.string.cf_next:R.string.cf_original_plan),reminder(f));
+        if(f.get("next_at")==null)CrmProfileCards.put(values,screen,R.string.cf_action,text(f.get("next_action")));
         if(f.get("done_at")!=null)values.put(screen.getString(R.string.cf_finished),CrmArchive.display(f.get("done_at")));
         if(id(f.get("revision"))>0)values.put(screen.getString(R.string.cf_updated),CrmArchive.display(f.get("updated_at")));
-        if("PENDING".equals(f.get("approval_status"))||"REJECTED".equals(f.get("approval_status")))
-            values.put(screen.getString(R.string.crm_link_tasks),screen.getString("PENDING".equals(f.get("approval_status"))?R.string.cf_pending:R.string.cf_rejected));
         return values;
     }
     private void record(Map<String,Object> f){
-        long id=id(f.get("id"));
-        CrmProfileCards.fields(list,screen.getString(R.string.cf_by_person,f.get("author_name"),f.get("channel")),fields(f),null)
-                .setTag("follow/"+id);
-        if(f.get("task_id")!=null)CrmRecordCards.add(screen,list,screen.getString(R.string.cf_linked,f.get("task_name")),
-                ()->screen.startActivity(new Intent(screen,com.example.project_pandora.ui.task.TaskDetailActivity.class)
-                        .putExtra("taskId",id(f.get("task_id")))));
+        boolean callback=yes(f.get("is_callback"))||id(f.get("plan_id"))>0;
+        String title=screen.getString(R.string.cf_record_title,
+                screen.getString(callback?R.string.cf_callback_record:R.string.cf_follow),
+                screen.getString(R.string.cf_by_person,f.get("author_name"),f.get("channel")));
+        String time=CrmArchive.display(f.get("occurred_at"));
+        CrmArchiveViews.entry(list,time,text(f.get("content")),screen.getString(R.string.ca_meta,time,title),
+                fields(f),null).setTag("follow/"+id(f.get("id")));
+        if(CrmArchive.canComplete(f)){
+            var row=new com.example.project_pandora.ui.widget.SectionActionRow(screen);
+            var label=new android.widget.TextView(screen);
+            label.setTextAppearance(R.style.TextAppearance_Pandora_RecordMeta);
+            label.setTextColor(androidx.core.content.ContextCompat.getColor(screen,R.color.color_text_secondary));
+            label.setText(screen.getString(R.string.ca_pending)+"　"+reminder(f));
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.addView(label,new LinearLayout.LayoutParams(-2,-2));
+            row.addView(screen.secondary(R.string.cf_finish,()->complete.accept(f)),new LinearLayout.LayoutParams(-2,-2));
+            list.addView(row,new LinearLayout.LayoutParams(-1,-2));
+        }
         for(var file:rows(f.get("attachments")))CrmRecordCards.add(screen,list,
                 screen.getString(R.string.crm_download)+"  "+name(file),()->download.accept(file));
         var actions=new SpacedActionRow(screen);
-        if(yes(f.get("can_edit"))){
-            actions.addView(screen.textAction(R.string.cf_edit,()->edit.accept(f)));
-            if(f.get("next_at")!=null)actions.addView(screen.secondary(R.string.cf_finish,()->
-                    new MaterialAlertDialogBuilder(screen).setMessage(screen.getString(R.string.cf_complete_prompt,f.get("next_action")))
-                            .setNegativeButton(R.string.crm_cancel,null).setPositiveButton(R.string.crm_confirm,(d,w)->
-                                    screen.call(screen.api.update(base+id+"/complete",Map.of("revision",f.get("revision"))),v->reload.run())).show()));
+        if(yes(f.get("can_edit")))actions.addView(screen.textAction(R.string.cf_edit,()->edit.accept(f)));
+        if(yes(f.get("can_delete"))){
+            var delete=screen.textAction(R.string.ca_remove,()->remove.accept(f));
+            delete.setTextColor(androidx.core.content.ContextCompat.getColor(screen,R.color.color_error));
+            actions.addView(delete);
         }
-        if(yes(f.get("can_upload")))actions.addView(screen.textAction(R.string.cf_attach,()->upload.accept(id)));
-        if(id(f.get("revision"))>0)actions.addView(screen.textAction(R.string.cf_history,()->
-                screen.call(screen.api.get(base+id+"/history"),raw->{
-                    var history=new StringBuilder();
-                    for(var old:rows(raw)){
-                        history.append(screen.getString(R.string.cf_version,id(old.get("revision"))+1))
-                                .append("  ").append(old.get("channel")).append("\n");
-                        fields(old).forEach((key,v)->history.append(key).append("　").append(v).append("\n"));
-                        history.append("\n");
-                    }
-                    new MaterialAlertDialogBuilder(screen).setTitle(R.string.cf_history).setMessage(history.toString().trim())
-                            .setPositiveButton(R.string.crm_confirm,null).show();
-                })));
-        if(actions.getChildCount()>0){actions.setPadding(0,0,0,screen.dp(12));list.addView(actions);}
+        if(actions.getChildCount()>0){actions.setPadding(0,0,0,screen.dp(12));CrmArchiveViews.endActions(list,actions);}
+        CrmArchiveViews.divider(list,false);
     }
 }

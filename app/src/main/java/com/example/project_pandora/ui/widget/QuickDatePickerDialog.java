@@ -14,7 +14,7 @@ import com.google.android.material.button.MaterialButton;
 import java.util.Calendar;
 import java.util.function.Consumer;
 
-/** Shared date picker for company navigation and personal daily items. */
+/** Ordinary dates are civil dates. Only customer birthday entry offers lunar wheels. */
 public final class QuickDatePickerDialog {
     private QuickDatePickerDialog() {}
 
@@ -23,6 +23,15 @@ public final class QuickDatePickerDialog {
     }
 
     public static AlertDialog create(Context context, Calendar selected, int minYear, Consumer<Calendar> onSelected) {
+        return create(context, selected, minYear, false, onSelected);
+    }
+
+    public static AlertDialog forCustomerBirthday(Context context, Calendar selected, Consumer<Calendar> onSelected) {
+        return create(context, selected, CalendarDates.MIN_YEAR, true, onSelected);
+    }
+
+    private static AlertDialog create(Context context, Calendar selected, int minYear, boolean customerBirthday,
+                                      Consumer<Calendar> onSelected) {
         AlertDialog.Builder builder = new com.google.android.material.dialog.MaterialAlertDialogBuilder(context).setTitle("选择日期");
         Context themed = builder.getContext();
         LinearLayout content = new LinearLayout(themed); content.setOrientation(LinearLayout.VERTICAL);
@@ -37,15 +46,17 @@ public final class QuickDatePickerDialog {
         LinearLayout.LayoutParams todayParams = new LinearLayout.LayoutParams(-1, dp(context, 48));
         todayParams.setMargins(dp(context, 16), 0, dp(context, 16), 0);
         content.addView(today, todayParams);
-        com.google.android.material.checkbox.MaterialCheckBox lunar = new com.google.android.material.checkbox.MaterialCheckBox(themed);
-        lunar.setText("显示农历"); lunar.setMinHeight(dp(context, 48));
-        android.content.SharedPreferences prefs = context.getSharedPreferences("appearance", Context.MODE_PRIVATE);
-        lunar.setChecked(prefs.getBoolean("date_picker_lunar", false)); picker.setShowLunar(lunar.isChecked());
-        lunar.setOnCheckedChangeListener((button, checked) -> {
-            picker.setShowLunar(checked); prefs.edit().putBoolean("date_picker_lunar", checked).apply();
-        });
-        LinearLayout.LayoutParams lunarParams = new LinearLayout.LayoutParams(-1, -2);
-        lunarParams.setMargins(dp(context, 16), 0, dp(context, 16), 0); content.addView(lunar, lunarParams);
+        if (customerBirthday) {
+            com.google.android.material.checkbox.MaterialCheckBox lunar = new com.google.android.material.checkbox.MaterialCheckBox(themed);
+            lunar.setText("显示农历"); lunar.setMinHeight(dp(context, 48));
+            android.content.SharedPreferences prefs = context.getSharedPreferences("appearance", Context.MODE_PRIVATE);
+            lunar.setChecked(prefs.getBoolean("date_picker_lunar", false)); picker.setShowLunar(lunar.isChecked());
+            lunar.setOnCheckedChangeListener((button, checked) -> {
+                picker.setShowLunar(checked); prefs.edit().putBoolean("date_picker_lunar", checked).apply();
+            });
+            LinearLayout.LayoutParams lunarParams = new LinearLayout.LayoutParams(-1, -2);
+            lunarParams.setMargins(dp(context, 16), 0, dp(context, 16), 0); content.addView(lunar, lunarParams);
+        }
         ScrollView scroll = new ScrollView(themed); scroll.addView(content);
         AlertDialog dialog = builder.setView(scroll).setNegativeButton(R.string.cancel, null)
                 .setPositiveButton("确定", null).create();

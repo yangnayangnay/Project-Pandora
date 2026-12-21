@@ -40,6 +40,13 @@ public class PeopleDirectoryView extends LinearLayout {
     private String allOptionLabel;
     private final java.util.Set<Long> selectedIds = new LinkedHashSet<>();
     private boolean selectionMode;
+    private boolean directMembers;
+
+    /** Opt in before loading people. Other pickers retain their team level and founder-only root. */
+    public void useDirectDepartmentMembers() {
+        directMembers = true;
+        binding.textDescription.setVisibility(GONE);
+    }
 
     public PeopleDirectoryView(Context context, @Nullable AttributeSet attrs) {
         super(context, attrs);
@@ -78,8 +85,7 @@ public class PeopleDirectoryView extends LinearLayout {
     public void setPeople(List<Map<String, Object>> people) {
         departments = PeopleDirectory.departments(people);
         companyPeople.clear();
-        for (Map<String, Object> person : people) if (PeopleDirectory.isFounder(person)) companyPeople.add(person);
-        companyPeople.sort(java.util.Comparator.comparing(PeopleDirectory::name));
+        companyPeople.addAll(PeopleDirectory.rootPeople(people, directMembers));
         if (departmentKey != null && currentDepartment() == null) {
             departmentKey = null; teamKey = null; binding.editSearch.setText(rootQuery);
         }
@@ -117,7 +123,7 @@ public class PeopleDirectoryView extends LinearLayout {
     public void restoreDirectoryState(@Nullable Bundle state) {
         if (state == null) return;
         departmentKey = state.getString("departmentKey");
-        teamKey = state.getString("teamKey");
+        teamKey = directMembers ? null : state.getString("teamKey");
         rootQuery = state.getString("rootQuery", "");
         departmentQuery = state.getString("departmentQuery", "");
         binding.editSearch.setText(state.getString("query", ""));
@@ -152,7 +158,7 @@ public class PeopleDirectoryView extends LinearLayout {
         boolean team = teamKey != null;
         PeopleDirectory.Department department = currentDepartment();
         binding.buttonDepartments.setVisibility(root ? GONE : VISIBLE);
-        binding.buttonDepartments.setText(team ? "返回部门人员" : "返回全部人员");
+        binding.buttonDepartments.setText(directMembers ? "返回部门列表" : team ? "返回部门人员" : "返回全部人员");
         binding.textDirectoryTitle.setText(root ? "人员与部门" : team ? teamKey : department == null ? "选择人员" : department.name);
         binding.searchLayout.setHint(root ? "搜索部门、姓名、账号或团队" : team ? "搜索姓名或账号" : "搜索团队或人员");
         binding.editSearch.setEnabled(ready);
@@ -160,13 +166,12 @@ public class PeopleDirectoryView extends LinearLayout {
         binding.buttonRetry.setVisibility(failed ? VISIBLE : GONE);
         binding.buttonAll.setVisibility(allClick == null || team || allOptionRootOnly && !root ? GONE : VISIBLE);
         binding.buttonAll.setEnabled(ready);
-        binding.buttonAll.setText(allOptionLabel != null ? allOptionLabel
-                : root ? "全部可查看人员" : "该部门全部可查看人员");
+        binding.buttonAll.setText(directMembers ? (root ? "全选 / 取消全选" : "全选 / 取消本部门人员")
+                : allOptionLabel != null ? allOptionLabel : root ? "全部可查看人员" : "该部门全部可查看人员");
         String query = binding.editSearch.getText().toString().trim().toLowerCase(Locale.ROOT);
         List<Row> rows = new ArrayList<>();
-        if (ready && root) for (Map<String, Object> person : companyPeople) {
-            if (query.isEmpty() || PeopleDirectory.matches(person, query)) rows.add(personRow(person, ""));
-        }
+        if (ready && root && !directMembers) addRootPeople(rows, query);
+        if (directMembers && !query.isEmpty()) binding.buttonAll.setVisibility(GONE);
         if (ready && !query.isEmpty()) {
             for (PeopleDirectory.Department group : departments) {
                 if (!root && group != department) continue;
@@ -182,6 +187,8 @@ public class PeopleDirectoryView extends LinearLayout {
                 if (!group.name.toLowerCase(Locale.ROOT).contains(query) && PeopleDirectory.search(group, query).isEmpty()) continue;
                 rows.add(new Row(group.name, group.people.size() + " 位人员", true, () -> enter(group)));
             }
+        } else if (ready && department != null && directMembers) {
+            for (var person : department.people) rows.add(personRow(person, department.name));
         } else if (ready && department != null && !team) {
             java.util.Map<String, java.util.List<Map<String, Object>>> teams = new java.util.LinkedHashMap<>();
             for (Map<String, Object> person : department.people) {
@@ -204,6 +211,7 @@ public class PeopleDirectoryView extends LinearLayout {
                 rows.add(personRow(person, department.name));
             }
         }
+        if (ready && root && directMembers) addRootPeople(rows, query);
         adapter.setRows(rows);
         int count = companyPeople.size();
         for (PeopleDirectory.Department group : departments) count += group.people.size();
@@ -217,6 +225,11 @@ public class PeopleDirectoryView extends LinearLayout {
         binding.recyclerPeople.setVisibility(ready ? VISIBLE : GONE);
         binding.textEmpty.setText(failed ? "人员加载失败，请重试" : query.isEmpty() ? emptyMessage : "未找到匹配结果，请尝试其他关键词");
         binding.textEmpty.setVisibility(failed || ready && rows.isEmpty() ? VISIBLE : GONE);
+    }
+
+    private void addRootPeople(List<Row> rows, String query) {
+        for (var person : companyPeople)
+            if (query.isEmpty() || PeopleDirectory.matches(person, query)) rows.add(personRow(person, ""));
     }
 
     private Row personRow(Map<String, Object> person, String departmentName) {

@@ -9,6 +9,9 @@ public interface CrmApi {
     @POST Observable<ApiResponse<Object>> create(@Url String path,@Body Map<String,Object> data);
     @PUT Observable<ApiResponse<Object>> update(@Url String path,@Body Map<String,Object> data);
     @Multipart @POST Observable<ApiResponse<Object>> upload(@Url String path,@Part MultipartBody.Part file);
+    @Multipart @POST Observable<ApiResponse<Object>> followWithFiles(@Url String path,
+            @Part("record") RequestBody record,@Part java.util.List<MultipartBody.Part> files);
+    @DELETE Observable<ApiResponse<Object>> deleteCustomer(@Url String path,@Query("revision") long revision);
+    @DELETE Observable<ApiResponse<Object>> deleteFollow(@Url String path,@Query("revision") long revision);
     @Streaming @GET Observable<ResponseBody> download(@Url String path);
-    @Streaming @GET Observable<retrofit2.Response<ResponseBody>> downloadOrderWorkbook(@Url String path);
 }

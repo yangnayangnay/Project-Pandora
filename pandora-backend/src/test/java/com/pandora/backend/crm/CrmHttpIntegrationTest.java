@@ -40,7 +40,7 @@ class CrmHttpIntegrationTest {
                   (900072,'crm-onboard-other','非录入员工',?,'EMPLOYEE','APPROVED')
                 """, hash, hash);
         String admin = login("crm-onboard-admin", "WEB");
-        String other = login("crm-onboard-other", "WEB");
+        String other = login("crm-onboard-other","APP");
         var account = Map.of("realName", "样例员工", "role", "FOUNDER", "password", "Test123456",
                 "email", "crm-onboarding@example.test", "phone", "13800001234",
                 "idCard", "110101199001010015", "birthday", "1990-01-01");
@@ -103,7 +103,7 @@ class CrmHttpIntegrationTest {
                 """,hash,hash,hash);
         db.update("INSERT INTO crm_employee_profiles(user_id,hired_on,left_on,duties) VALUES(900032,'2022-01-01','2026-12-01','授权范围内职责')");
         db.update("INSERT INTO crm_contracts(id,employee_id,name,party_b_id_number) VALUES(900031,900032,'留存合同','TEST-ID')");
-        String admin=login("crm-archive-admin","WEB"),other=login("crm-archive-other","WEB");
+        String admin=login("crm-archive-admin","WEB"),other=login("crm-archive-other","APP");
         assertFalse(((List<?>)call(admin,HttpMethod.GET,"/user/archived",null,200).get("data")).isEmpty());
         var archive=data(call(admin,HttpMethod.GET,"/crm/employees/900032",null,200));
         assertFalse((Boolean)archive.get("can_read_profile"));
@@ -116,7 +116,7 @@ class CrmHttpIntegrationTest {
         call(other,HttpMethod.GET,"/crm/employees/900032",null,403);
     }
     String login(String name,String client){return data(call(null,HttpMethod.POST,"/auth/login",Map.of("username",name,"employeeNo",name,"password","CrmHttp123!","clientType",client),200)).get("token").toString();}
-    @Test void orderExportIncludesAllResponsibleCustomersAndOnlyFoundersCanExportOthers() throws Exception {
+    @Test void orderExportIsDisabledForWebAndRetainsAppScope() throws Exception {
         String hash=encoder.encode("CrmHttp123!");
         db.update("""
                 INSERT INTO users(id,username,real_name,password_hash,role,approval_status) VALUES
@@ -125,15 +125,15 @@ class CrmHttpIntegrationTest {
                   (900043,'crm-export-other','另一负责人',?,'EMPLOYEE','APPROVED'),
                   (900044,'crm-export-founder','档案创始人',?,'FOUNDER','APPROVED')
                 """,hash,hash,hash,hash);
-        String admin=login("crm-export-admin","WEB"),owner=login("crm-export-owner","WEB"),
-                other=login("crm-export-other","WEB"),founder=login("crm-export-founder","WEB");
-        long visible=id(call(owner,HttpMethod.POST,"/crm/customers",Map.of("name","商城客户 & 示例","kind","ENTERPRISE",
+        String admin=login("crm-export-admin","WEB"),owner=login("crm-export-owner","APP"),
+                other=login("crm-export-other","APP"),founder=login("crm-export-founder","APP");
+        long visible=id(call(admin,HttpMethod.POST,"/crm/customers",Map.of("owner_id",900042,"name","商城客户 & 示例","kind","ENTERPRISE",
                 "phone","13800001112","address","客户档案地址"),200));
-        long noOrderGrant=id(call(owner,HttpMethod.POST,"/crm/customers",Map.of("name","只有客户权限","kind","ENTERPRISE"),200));
-        long noCustomerAccess=id(call(other,HttpMethod.POST,"/crm/customers",Map.of("name","只有订单授权","kind","ENTERPRISE"),200));
-        long noContactGrant=id(call(other,HttpMethod.POST,"/crm/customers",Map.of("name","客户资料但无联系方式权限",
+        long noOrderGrant=id(call(admin,HttpMethod.POST,"/crm/customers",Map.of("owner_id",900042,"name","只有客户权限","kind","ENTERPRISE"),200));
+        long noCustomerAccess=id(call(admin,HttpMethod.POST,"/crm/customers",Map.of("owner_id",900043,"name","只有订单授权","kind","ENTERPRISE"),200));
+        long noContactGrant=id(call(admin,HttpMethod.POST,"/crm/customers",Map.of("owner_id",900043,"name","客户资料但无联系方式权限",
                 "kind","ENTERPRISE","phone","13900001113","address","private-address"),200));
-        long personal=id(call(owner,HttpMethod.POST,"/crm/customers",Map.of("name","个人商城客户","kind","PERSON"),200));
+        long personal=id(call(admin,HttpMethod.POST,"/crm/customers",Map.of("owner_id",900042,"name","个人商城客户","kind","PERSON"),200));
         db.update("""
                 INSERT INTO crm_memberships(customer_id,system_name,name,ends_on,notes)
                   VALUES (?,'演出服务','年度会员','2027-11-30','优先预约')
@@ -183,6 +183,7 @@ class CrmHttpIntegrationTest {
         assertFalse(allCustomerSheet.contains("private-address"));
         assertFalse(allCustomerSheet.contains("只有订单授权"));
         var founderExport=orderExport(founder,"");
+        call(admin,HttpMethod.GET,"/crm/orders/export",null,403);
         String founderSheet=workbookPart(founderExport.getBody(),"xl/worksheets/sheet1.xml");
         assertTrue(founderSheet.contains("只有订单授权"));
         assertTrue(founderSheet.contains("excluded-no-customer-access"));
@@ -222,8 +223,8 @@ class CrmHttpIntegrationTest {
                   (900083,'mall-other','其他员工',?,'EMPLOYEE','APPROVED'),
                   (900084,'mall-founder','商城创始人',?,'FOUNDER','APPROVED')
                 """,hash,hash,hash,hash);
-        String admin=login("mall-admin","WEB"),owner=login("mall-owner","WEB"),
-                other=login("mall-other","WEB"),founder=login("mall-founder","WEB");
+        String admin=login("mall-admin","WEB"),owner=login("mall-owner","APP"),
+                other=login("mall-other","APP"),founder=login("mall-founder","APP");
         String intake="/crm/mall-members";
         var order=new LinkedHashMap<String,Object>();
         order.put("external_id","00000000000000000081");
@@ -275,8 +276,8 @@ class CrmHttpIntegrationTest {
             assertFalse(xml.contains("00000000000000000081"));
             assertFalse(xml.contains("家属李女士"));
         }
-        long customerOnly=id(call(owner,HttpMethod.POST,"/crm/customers",Map.of("name","刘青","kind","PERSON"),200));
-        long customer=id(call(owner,HttpMethod.POST,"/crm/customers",Map.of("name","张悦","kind","PERSON","notes","老客户"),200));
+        long customerOnly=id(call(admin,HttpMethod.POST,"/crm/customers",Map.of("owner_id",900082,"name","刘青","kind","PERSON"),200));
+        long customer=id(call(admin,HttpMethod.POST,"/crm/customers",Map.of("owner_id",900082,"name","张悦","kind","PERSON","notes","老客户"),200));
         String path="/crm/customers/"+customer;
         assertEquals(Map.of(),data(call(owner,HttpMethod.GET,path,null,200)).get("mall_member"));
         call(other,HttpMethod.GET,path+"/mall-candidates?q=MOMO",null,403);
@@ -327,9 +328,7 @@ class CrmHttpIntegrationTest {
         snapshot.put("revision",1);
         snapshot.put("saved_amount",129.25);
         snapshot.put("orders",List.of(order));
-        call(founder,HttpMethod.PUT,intake,snapshot,403);
-        call(admin,HttpMethod.POST,"/crm/grants",Map.of("resource_type","CUSTOMER","resource_id",customer,
-                "user_id",900084,"permission","EDIT"),200);
+        call(owner,HttpMethod.PUT,intake,snapshot,403);
         assertEquals(2,data(call(founder,HttpMethod.PUT,intake,snapshot,200)).get("revision"));
         call(founder,HttpMethod.PUT,intake,snapshot,409);
         var updated=orderExport(owner,"");
@@ -360,9 +359,11 @@ class CrmHttpIntegrationTest {
                   (900021,'crm-legacy-owner','主负责人',?,'EMPLOYEE','APPROVED'),
                   (900022,'crm-secondary','次级负责人',?,'EMPLOYEE','APPROVED')
                 """,hash,hash);
-        String owner=login("crm-legacy-owner","WEB"),secondary=login("crm-secondary","WEB");
+        String owner=login("crm-legacy-owner","APP"),secondary=login("crm-secondary","APP");
         long customer=id(call(owner,HttpMethod.POST,"/crm/customers",Map.of("name","档案验证","kind","PERSON"),200));
         String path="/crm/customers/"+customer;
+        assertNull(ownerName(data(call(owner,HttpMethod.GET,path,null,200))));
+        db.update("UPDATE crm_customers SET owner_id=900021 WHERE id=?",customer);
         var detail=data(call(owner,HttpMethod.GET,path,null,200));
         assertEquals("主负责人",ownerName(detail));
         assertEquals(true,detail.get("can_manage"));
@@ -384,14 +385,251 @@ class CrmHttpIntegrationTest {
         call(secondary,HttpMethod.PUT,path+"/collaborators",Map.of("revision",2,"collaborator_ids",List.of()),403);
     }
 
-    @Test void archiveTimelineLinksAuthorizedTasksAndReturnsLocalTimes() {
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named="crm.realWorkbook",matches="true")
+    void actualDecemberWorkbookLinksAndReplaysAgainstExistingProfiles() throws Exception {
+        var workbook=java.nio.file.Path.of("../../客户档案与商城订单-20261217实测.xlsx");
+        byte[] bytes=java.nio.file.Files.readAllBytes(workbook);
+        var hash=encoder.encode("CrmHttp123!");
+        db.update("INSERT INTO users(id,username,real_name,password_hash,role,approval_status) VALUES"+
+                "(900098,'crm-sheet-admin','导入测试',?,'ADMIN','APPROVED'),(900099,'crm-sheet-owner','档案测试',?,'FOUNDER','APPROVED')",hash,hash);
+        String admin=login("crm-sheet-admin","WEB"),reader=login("crm-sheet-owner","APP");
+        // Expected identities and amounts are independent of the importer (scripts/demo/MallExportDemo).
+        String[] names={"顾言秋","程书宁","许清禾","沈知远"};
+        String[] nicknames={"秋日来信","橙子汽水","晚风有信","MOMO"};
+        String[] amounts={"0.00","580.80","3260.00","1280.50"};
+        var expected=List.of(Set.<String>of(),Set.of("DEMO-O202612170004"),Set.of("DEMO-O202612170003"),
+                Set.of("DEMO-O202612170002","DEMO-O202612170001"));
+        var customers=new ArrayList<Long>();
+        for(String name:names)customers.add(id(call(reader,HttpMethod.POST,"/crm/customers",Map.of("name",name,"kind","PERSON"),200)));
+        var headers=new HttpHeaders();headers.setBearerAuth(admin);headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        var parts=new LinkedMultiValueMap<String,Object>();
+        parts.add("file",new ByteArrayResource(bytes){
+            @Override public String getFilename(){return workbook.getFileName().toString();}
+        });
+        var appHeaders=new HttpHeaders();
+        appHeaders.setBearerAuth(reader);
+        appHeaders.setContentType(MediaType.MULTIPART_FORM_DATA);
+        assertEquals(HttpStatus.FORBIDDEN,http.exchange("/crm/mall-imports",HttpMethod.POST,
+                new HttpEntity<>(parts,appHeaders),Map.class).getStatusCode());
+        call(reader,HttpMethod.GET,"/crm/mall-imports",null,403);
+        var batches=new HashSet<String>();
+        for(int run=1;run<=3;run++){
+            if(run==3){
+                // Simulate the original, non-Excel member numbers and orders in the exporting installation.
+                db.update("UPDATE crm_mall_members SET source='ORIGINAL_SHOP',member_no=CONCAT('M',id) WHERE source='ADMIN_EXCEL'");
+                db.update("UPDATE crm_orders SET source='ORIGINAL_SHOP' WHERE source='ADMIN_EXCEL'");
+            }
+            var response=http.exchange("/crm/mall-imports",HttpMethod.POST,new HttpEntity<>(parts,headers),Map.class);
+            assertEquals(HttpStatus.OK,response.getStatusCode(),"Import run "+run);
+            var batch=data(response.getBody());
+            assertEquals(18,batch.get("total_rows"));assertEquals(5,batch.get("linked_rows"));
+            assertEquals(13,batch.get("review_rows"));assertEquals(5,batch.get("orders"));
+            String batchId=batch.get("batch_id").toString();assertTrue(batches.add(batchId));
+            var audit=(List<?>)call(admin,HttpMethod.GET,"/crm/mall-imports/"+batchId+"/rows",null,200).get("data");
+            assertEquals(18,audit.size());
+            for(int row=2;row<=19;row++){
+                var item=insensitive((Map<?,?>)audit.get(row-2));
+                assertEquals(row,((Number)item.get("row_number")).intValue());
+                assertEquals(row<=6?"LINKED":"REVIEW",item.get("outcome"));
+                if(row<=6)assertEquals(customers.get(Math.min(3,row-2)).longValue(),((Number)item.get("customer_id")).longValue());
+                else assertNull(item.get("customer_id"));
+            }
+            for(int i=0;i<customers.size();i++){
+                long customer=customers.get(i);
+                String path="/crm/customers/"+customer;
+                var detail=insensitive(data(call(reader,HttpMethod.GET,path,null,200)));
+                assertEquals(true,detail.get("can_order"));
+                assertEquals(true,detail.get("can_view_all_orders"));
+                assertEquals(((List<?>)detail.get("orders")).size(),
+                        ((List<?>)data(call(admin,HttpMethod.GET,path,null,200)).get("orders")).size());
+                assertEquals(nicknames[i],detail.get("mall_nickname"));
+                assertEquals(0,new java.math.BigDecimal(amounts[i]).compareTo(new java.math.BigDecimal(detail.get("saved_amount").toString())));
+                var rows=(List<?>)detail.get("orders");
+                var numbers=new HashSet<String>();
+                for(var raw:rows){
+                    var order=insensitive((Map<?,?>)raw);
+                    assertTrue("ADMIN_EXCEL".equals(order.get("source"))||Boolean.TRUE.equals(order.get("excel_imported")));
+                    assertTrue(numbers.add(order.get("external_id").toString()));
+                    assertNotNull(order.get("paid_amount"));assertNotNull(order.get("product_info"));
+                }
+                assertEquals(expected.get(i),numbers);
+            }
+            assertEquals(5,db.queryForObject("SELECT COUNT(*) FROM crm_orders WHERE external_id LIKE 'DEMO-O20261217%'",Integer.class));
+            assertEquals(5,db.queryForObject("SELECT COUNT(*) FROM crm_mall_members WHERE source IN ('ADMIN_EXCEL','ORIGINAL_SHOP')",Integer.class));
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM crm_orders o JOIN crm_mall_members m ON m.id=o.mall_member_id WHERE o.external_id='DEMO-O202612170005' AND m.customer_id IS NULL",Integer.class));
+            System.out.println("December workbook run "+run+" verified: 18 rows, 4 members linked, orders 0/1/1/2, 1 unlinked order, 12 customer-only rows");
+        }
+        var original=db.queryForObject("SELECT id FROM crm_mall_members WHERE customer_id=?",Long.class,customers.get(1));
+        db.update("UPDATE crm_mall_members SET nickname='不同的原绑定' WHERE id=?",original);
+        long duplicate=id(call(reader,HttpMethod.POST,"/crm/customers",Map.of("name",names[2],"kind","PERSON"),200));
+        long late=id(call(reader,HttpMethod.POST,"/crm/customers",Map.of("name","夏初晴","kind","PERSON"),200));
+        var response=http.exchange("/crm/mall-imports",HttpMethod.POST,new HttpEntity<>(parts,headers),Map.class);
+        assertEquals(HttpStatus.OK,response.getStatusCode());
+        var batch=data(response.getBody());
+        var audit=(List<?>)call(admin,HttpMethod.GET,"/crm/mall-imports/"+batch.get("batch_id")+"/rows",null,200).get("data");
+        for(int row:List.of(3,4)){
+            var item=insensitive((Map<?,?>)audit.get(row-2));
+            assertEquals("REVIEW",item.get("outcome"));assertNull(item.get("customer_id"));
+        }
+        assertEquals("不同的原绑定",db.queryForObject("SELECT nickname FROM crm_mall_members WHERE customer_id=? AND id=?",String.class,customers.get(1),original));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM crm_mall_members WHERE customer_id=?",Integer.class,duplicate));
+        assertEquals(late,((Number)insensitive((Map<?,?>)audit.get(17)).get("customer_id")).longValue());
+        var lateOrders=(List<?>)data(call(reader,HttpMethod.GET,"/crm/customers/"+late,null,200)).get("orders");
+        assertEquals(1,lateOrders.size());
+        assertEquals("DEMO-O202612170005",insensitive((Map<?,?>)lateOrders.get(0)).get("external_id"));
+        assertEquals(5,db.queryForObject("SELECT COUNT(*) FROM crm_orders WHERE external_id LIKE 'DEMO-O20261217%'",Integer.class));
+        System.out.println("December workbook verified: inconsistent and ambiguous bindings held for review, late customer linked");
+    }
+    private static Map<String,Object> insensitive(Map<?,?> raw){
+        var values=new TreeMap<String,Object>(String.CASE_INSENSITIVE_ORDER);
+        raw.forEach((k,v)->values.put(k.toString(),v));
+        return values;
+    }
+
+    private ResponseEntity<Map> followFiles(String token,String path,Map<String,Object> record,String secondName,byte[] bytes){
+        var parts=new LinkedMultiValueMap<String,Object>();
+        var json=new HttpHeaders();json.setContentType(MediaType.APPLICATION_JSON);
+        parts.add("record",new HttpEntity<>(record,json));
+        parts.add("file",new ByteArrayResource("%PDF-test".getBytes()){
+            @Override public String getFilename(){return "note.pdf";}
+        });
+        parts.add("file",new ByteArrayResource(bytes){
+            @Override public String getFilename(){return secondName;}
+        });
+        var headers=new HttpHeaders();headers.setBearerAuth(token);headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        return http.exchange(path,HttpMethod.POST,new HttpEntity<>(parts,headers),Map.class);
+    }
+
+    @Test void webAndAppMaintainEnterpriseContactsInPlace(){
+        String hash=encoder.encode("CrmHttp123!");
+        db.update("""
+            INSERT INTO users(id,username,real_name,password_hash,role,approval_status) VALUES
+            (902001,'contact-admin','测试管理员',?,'ADMIN','APPROVED'),
+            (902002,'contact-app','测试创始人',?,'FOUNDER','APPROVED'),
+            (902003,'contact-other','测试员工',?,'EMPLOYEE','APPROVED')
+            """,hash,hash,hash);
+        String admin=login("contact-admin","WEB"),app=login("contact-app","APP"),other=login("contact-other","APP");
+        String base="/crm/customers";
+        var first=Map.of("name","企业联系人甲","phone","13000000001");
+        var customer=Map.<String,Object>of("kind","ENTERPRISE","name","联系人录入回归",
+                "contacts",List.of(first,Map.of("name","乙","title","财务"),Map.of("name","  ")));
+        var created=call(admin,HttpMethod.POST,base,customer,200);
+        String path=base+"/"+id(created);
+        var contacts=(List<?>)data(created).get("contacts");
+        assertEquals(2,contacts.size());
+        Object cid=insensitive((Map<?,?>)contacts.get(0)).get("id");
+        var changes=Map.<String,Object>of("name","更新后的甲","phone","13000000002","title","经理","email","test@example.org","revision",0);
+        String target=path+"/contacts/"+cid;
+        call(app,HttpMethod.POST,path+"/followups",Map.of("channel","电话沟通","content","既有跟进","occurred_at","2025-10-03T11:00","contact_id",cid),200);
+        call(other,HttpMethod.PUT,target,changes,403);
+        call(app,HttpMethod.PUT,target,changes,200);
+        call(admin,HttpMethod.PUT,target,changes,409);
+        var detail=data(call(admin,HttpMethod.GET,path,null,200));
+        var saved=(List<?>)detail.get("contacts");
+        assertEquals(2,saved.size());
+        var updated=insensitive((Map<?,?>)saved.get(0));
+        assertEquals(cid,updated.get("id"));
+        for(String field:List.of("name","phone","title","email"))assertEquals(changes.get(field),updated.get(field));
+        assertEquals("更新后的甲",insensitive((Map<?,?>)((List<?>)detail.get("followups")).get(0)).get("contact_name"));
+        String second=base+"/"+id(call(app,HttpMethod.POST,base,Map.of("name","第二家企业","kind","ENTERPRISE"),200));
+        call(admin,HttpMethod.PUT,second+"/contacts/"+cid,changes,403);
+        var add=call(app,HttpMethod.POST,second+"/contacts",Map.of("name","新增联系人"),200);
+        call(admin,HttpMethod.PUT,second+"/contacts/"+id(add),changes,200);
+        call(admin,HttpMethod.DELETE,second+"?revision=1",null,200);
+        call(admin,HttpMethod.PUT,second+"/contacts/"+id(add),changes,403);
+        call(admin,HttpMethod.POST,base,Map.of("name","无效企业回滚","kind","ENTERPRISE","contacts",List.of(first,Map.of("phone","13000000003"))),400);
+        call(app,HttpMethod.POST,base,Map.of("name","无效企业回滚","kind","PERSON","contacts",List.of(first)),400);
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM crm_customers WHERE name='无效企业回滚'",Integer.class));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM crm_contacts WHERE name='企业联系人甲'",Integer.class));
+    }
+
+    @Test void customerManagersCanViewOrdersAndArchiveWithoutErasingHistory(){
+        String hash=encoder.encode("CrmHttp123!");
+        db.update("""
+                INSERT INTO users(id,username,real_name,password_hash,role,approval_status) VALUES
+                (901101,'manage-admin','管理员',?,'ADMIN','APPROVED'),
+                (901102,'manage-founder','创始人',?,'FOUNDER','APPROVED'),
+                (901103,'manage-owner','员工',?,'EMPLOYEE','APPROVED')
+                """,hash,hash,hash);
+        var admin=login("manage-admin","WEB");
+        var founder=login("manage-founder","APP");
+        var owner=login("manage-owner","APP");
+        var profile=Map.<String,Object>of("name","可归档客户","kind","PERSON","owner_id",901103,"phone","13600111122",
+                "birthday","1990-01-01","birthday_calendar","LUNAR");
+        long customer=id(call(admin,HttpMethod.POST,"/crm/customers",profile,200));
+        String path="/crm/customers/"+customer;
+        db.update("INSERT INTO crm_orders(customer_id,source,external_id) VALUES(?,'shop','ALL-9011')",customer);
+        var record=Map.<String,Object>of("occurred_at","2025-01-01T11:00","channel","电话沟通",
+                "content","可选事项","next_at","2025-01-01T23:59");
+        call(admin,HttpMethod.POST,path+"/followups",record,200);
+        for(String manager:List.of(founder,admin)){
+            var info=insensitive(data(call(manager,HttpMethod.GET,path,null,200)));
+            assertEquals(true,info.get("can_delete"));
+            assertEquals(1,((List<?>)info.get("orders")).size());
+            assertEquals("1990-01-01",info.get("birthday"));
+            assertEquals("LUNAR",info.get("birthday_calendar"));
+        }
+        assertTrue(((List<?>)data(call(owner,HttpMethod.GET,path,null,200)).get("orders")).isEmpty());
+        call(owner,HttpMethod.DELETE,path+"?revision=0",null,403);
+        call(founder,HttpMethod.DELETE,path+"?revision=7",null,409);
+        call(founder,HttpMethod.DELETE,path+"?revision=0",null,200);
+        call(admin,HttpMethod.DELETE,path+"?revision=0",null,409);
+        for(String user:List.of(admin,founder,owner))call(user,HttpMethod.GET,path,null,403);
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM crm_followups WHERE customer_id=?",Integer.class,customer));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM crm_orders WHERE customer_id=?",Integer.class,customer));
+        long second=id(call(admin,HttpMethod.POST,"/crm/customers",profile,200));
+        call(admin,HttpMethod.DELETE,"/crm/customers/"+second+"?revision=0",null,200);
+        assertTrue(((List<?>)call(admin,HttpMethod.GET,"/crm/customers?q=13600111122",null,200).get("data")).isEmpty());
+    }
+
+    @Test void callbackFilesRollbackTogetherAndNewReminderIsIndependent() throws Exception {
+        db.update("INSERT INTO users(id,username,real_name,password_hash,role,approval_status) VALUES(900097,'crm-attach','回访人员',?,'FOUNDER','APPROVED')",encoder.encode("CrmHttp123!"));
+        String token=login("crm-attach","APP");
+        long customer=id(call(token,HttpMethod.POST,"/crm/customers",Map.of("name","回访附件","kind","PERSON"),200));
+        String path="/crm/customers/"+customer;
+        var entry=Map.<String,Object>of("occurred_at","2025-10-01T11:00","channel","电话沟通",
+                "content","初次沟通","next_at","2025-10-03T10:00","next_action","核对人数");
+        long plan=id(call(token,HttpMethod.POST,path+"/followups",entry,200));
+        var actual=Map.<String,Object>of("revision",0,"occurred_at","2025-10-03T11:00","channel","微信沟通",
+                "content","已确认","next_at","2025-10-05T09:00","next_action","再次确认");
+        String files=path+"/followups/with-files";
+        String complete=files+"?planId="+plan;
+        assertEquals(HttpStatus.BAD_REQUEST,followFiles(token,complete,actual,"fake.docx","bad".getBytes()).getStatusCode());
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM crm_followups WHERE customer_id=?",Integer.class,customer));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM crm_callback_links WHERE plan_id=?",Integer.class,plan));
+        assertEquals("2025-10-03T10:00",data(call(token,HttpMethod.GET,path,null,200)).get("next_follow"));
+        var buffer=new java.io.ByteArrayOutputStream();
+        try(var zip=new java.util.zip.ZipOutputStream(buffer)){
+            for(String name:List.of("[Content_Types].xml","word/document.xml")){
+                zip.putNextEntry(new java.util.zip.ZipEntry(name));zip.write("<test/>".getBytes());zip.closeEntry();
+            }
+        }
+        var result=followFiles(token,complete,actual,"visit.docx",buffer.toByteArray());
+        assertEquals(HttpStatus.OK,result.getStatusCode(),String.valueOf(result.getBody()));
+        long record=id(result.getBody());
+        assertEquals(record,db.queryForObject("SELECT record_id FROM crm_callback_links WHERE plan_id=?",Long.class,plan));
+        assertEquals(2,db.queryForObject("SELECT COUNT(*) FROM crm_followup_files WHERE followup_id=?",Integer.class,record));
+        assertEquals("2025-10-05T09:00",data(call(token,HttpMethod.GET,path,null,200)).get("next_follow"));
+        assertEquals(HttpStatus.CONFLICT,followFiles(token,complete,actual,"visit.docx",buffer.toByteArray()).getStatusCode());
+        var undated=new HashMap<>(actual);undated.remove("next_at");undated.remove("revision");
+        var saved=followFiles(token,files,undated,"visit.docx",buffer.toByteArray());
+        assertEquals(HttpStatus.OK,saved.getStatusCode());
+        long newId=id(saved.getBody());
+        assertNull(db.queryForObject("SELECT next_at FROM crm_followups WHERE id=?",java.sql.Timestamp.class,newId));
+        undated.put("revision",0);undated.put("content","更新记录");
+        assertEquals(HttpStatus.OK,followFiles(token,files+"?editId="+newId,undated,"visit.docx",buffer.toByteArray()).getStatusCode());
+        assertEquals(4,db.queryForObject("SELECT COUNT(*) FROM crm_followup_files WHERE followup_id=?",Integer.class,newId));
+    }
+
+    @Test void archiveTimelineRejectsTaskLinksAndProtectsRecordDeletion() {
         String hash=encoder.encode("CrmHttp123!");
         db.update("""
                 INSERT INTO users(id,username,real_name,password_hash,role,approval_status) VALUES
                   (900091,'crm-follow-founder','跟进创始人',?,'FOUNDER','APPROVED'),
                   (900092,'crm-follow-support','跟进员工',?,'EMPLOYEE','APPROVED')
                 """,hash,hash);
-        String founder=login("crm-follow-founder","WEB"),support=login("crm-follow-support","WEB");
+        String founder=login("crm-follow-founder","APP"),support=login("crm-follow-support","APP");
         long customer=id(call(founder,HttpMethod.POST,"/crm/customers",Map.of("name","跟进档案","kind","PERSON",
                 "collaborator_ids",List.of(900092L)),200));
         String path="/crm/customers/"+customer;
@@ -401,20 +639,73 @@ class CrmHttpIntegrationTest {
         call(founder,HttpMethod.POST,path+"/followups",request,400);
         assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM crm_followups WHERE customer_id=?",Integer.class,customer));
         request.put("new_task",Map.of("name","预订场地","content","安排座位","assigneeIds",List.of(900091L)));
-        call(support,HttpMethod.POST,path+"/followups",request,403);
+        call(founder,HttpMethod.POST,path+"/followups",request,400);
+        request.remove("new_task");
+        request.put("task_id",123);
+        call(founder,HttpMethod.POST,path+"/followups",request,400);
+        request.remove("task_id");
         long follow=id(call(founder,HttpMethod.POST,path+"/followups",request,200));
         var detail=data(call(founder,HttpMethod.GET,path,null,200));
         assertEquals("2025-10-04T14:05",detail.get("next_follow"));
-        assertTrue(detail.get("followups").toString().contains("预订场地"));
-        assertTrue(detail.get("direct_tasks").toString().contains("from_followup=true"));
-        assertFalse(data(call(support,HttpMethod.GET,path,null,200)).get("followups").toString().contains("预订场地"));
-        request.remove("new_task");request.put("revision",0);request.put("content","确认参会人数");
+        assertTrue(((List<?>)detail.get("direct_tasks")).isEmpty());
+        request.put("revision",0);request.put("content","确认参会人数");
         call(founder,HttpMethod.PUT,path+"/followups/"+follow,request,200);
         call(founder,HttpMethod.PUT,path+"/followups/"+follow,request,409);
         call(support,HttpMethod.PUT,path+"/followups/"+follow+"/complete",Map.of("revision",1),403);
-        call(founder,HttpMethod.PUT,path+"/followups/"+follow+"/complete",Map.of("revision",1),200);
+        String finish=path+"/followups/"+follow+"/complete";
+        call(founder,HttpMethod.PUT,finish,Map.of("revision",1),400);
+        var actual=new HashMap<String,Object>(Map.of("revision",1,"occurred_at","2025-10-04T14:20",
+                "channel","电话沟通","content","已电话确认八人到场","outcome","已确认安排"));
+        actual.put("channel","无效方式");
+        call(founder,HttpMethod.PUT,finish,actual,400);
+        assertEquals("2025-10-04T14:05",data(call(founder,HttpMethod.GET,path,null,200)).get("next_follow"));
+        actual.put("channel","电话沟通");
+        actual.put("task_id",123);
+        call(founder,HttpMethod.PUT,finish,actual,400);
+        actual.remove("task_id");
+        long callback=id(call(founder,HttpMethod.PUT,finish,actual,200));
+        call(founder,HttpMethod.PUT,finish,actual,409);
+        var peer=data(call(support,HttpMethod.GET,path,null,200));
+        assertEquals("2025-10-04T14:20",peer.get("last_follow"));
+        var records=(List<?>)peer.get("followups");
+        assertEquals(2,records.size());
+        assertTrue(records.get(0).toString().contains("已电话确认八人到场"));
+        assertTrue(records.get(0).toString().contains("已确认安排"));
+        assertTrue(records.get(1).toString().contains("确认参会人数"));
+        assertEquals(callback,db.queryForObject("SELECT record_id FROM crm_callback_links WHERE plan_id=?",Long.class,follow));
         assertNull(data(call(founder,HttpMethod.GET,path,null,200)).get("next_follow"));
         assertEquals(2,((List<?>)call(support,HttpMethod.GET,path+"/followups/"+follow+"/history",null,200).get("data")).size());
+        String visit=path+"/followups/"+callback;
+        assertEquals(false,((Map<?,?>)records.get(0)).get("can_delete"));
+        call(support,HttpMethod.DELETE,visit+"?revision=0",null,403);
+        actual.put("revision",0);
+        actual.put("content","回访修改");
+        call(founder,HttpMethod.PUT,visit,actual,200);
+        call(founder,HttpMethod.DELETE,visit+"?revision=0",null,409);
+        request.put("revision",2);
+        request.put("content","原跟进修改");
+        request.put("next_at","2035-10-05T12:00");
+        call(founder,HttpMethod.PUT,path+"/followups/"+follow,request,200);
+        call(founder,HttpMethod.DELETE,visit+"?revision=1",null,200);
+        var after=data(call(founder,HttpMethod.GET,path,null,200));
+        assertNull(after.get("next_follow"));
+        assertEquals("2025-10-02T13:00",after.get("last_follow"));
+        var remaining=(List<?>)after.get("followups");
+        assertEquals(1,remaining.size());
+        var closed=insensitive((Map<?,?>)remaining.get(0));
+        assertNull(closed.get("callback_id"));
+        assertNotNull(closed.get("done_at"));
+        assertEquals("2025-10-04T14:05",closed.get("next_at"));
+        assertEquals("原跟进修改",closed.get("content"));
+        assertEquals(true,closed.get("can_delete"));
+        actual.put("revision",3);
+        call(founder,HttpMethod.PUT,finish,actual,409);
+        call(founder,HttpMethod.DELETE,path+"/followups/"+follow+"?revision=3",null,200);
+        var empty=data(call(founder,HttpMethod.GET,path,null,200));
+        assertTrue(((List<?>)empty.get("followups")).isEmpty());
+        assertTrue(((List<?>)empty.get("direct_tasks")).isEmpty());
+        assertNull(empty.get("last_channel"));
+        assertNull(empty.get("last_follow"));
     }
 
     @Test void customerTaskCanBeDispatchedToAnotherEligibleEmployeeAndKeepsOrdinaryDraft() {
@@ -424,7 +715,7 @@ class CrmHttpIntegrationTest {
                   (900011,'crm-task-founder','客户主负责人',?,'FOUNDER','APPROVED'),
                   (900012,'crm-task-support','后勤员工',?,'EMPLOYEE','APPROVED')
                 """,hash,hash);
-        String founder=login("crm-task-founder","WEB"),support=login("crm-task-support","WEB");
+        String founder=login("crm-task-founder","APP"),support=login("crm-task-support","APP");
         long customer=id(call(founder,HttpMethod.POST,"/crm/customers",Map.of("name","客户任务验证","kind","PERSON"),200));
         db.update("INSERT INTO drafts(user_id,draft_type,content) VALUES(900011,'TASK','{}')");
 
@@ -442,7 +733,7 @@ class CrmHttpIntegrationTest {
     @Test void completeAuthenticatedWorkflowNeverExposesPrivateDataByDefault(){
         String hash=encoder.encode("CrmHttp123!");
         db.update("INSERT INTO users(id,username,real_name,password_hash,role,approval_status) VALUES(900001,'crm-http-admin','验证管理员',?,'ADMIN','APPROVED'),(900002,'crm-http-owner','验证负责人',?,'EMPLOYEE','APPROVED'),(900003,'crm-http-guest','验证参与人',?,'EMPLOYEE','APPROVED')",hash,hash,hash);
-        String admin=login("crm-http-admin","WEB"),owner=login("crm-http-owner","WEB"),guest=login("crm-http-guest","WEB");
+        String admin=login("crm-http-admin","WEB"),owner=login("crm-http-owner","APP"),guest=login("crm-http-guest","APP");
         long membershipOption=id(call(admin,HttpMethod.POST,"/crm/membership-options/memberships",Map.of("system_name","服务会员","name","年度资格"),200));
         long entitlementOption=id(call(admin,HttpMethod.POST,"/crm/membership-options/entitlements",Map.of("membership_option_id",membershipOption,"name","预约服务"),200));
         call(owner,HttpMethod.POST,"/crm/membership-options/memberships",Map.of("system_name","越权","name","越权"),403);
@@ -461,7 +752,7 @@ class CrmHttpIntegrationTest {
         assertEquals(1,((Number)directory.get("matched")).intValue());
         assertTrue(((Number)directory.get("total")).intValue()>=2);
         long customer=id(call(owner,HttpMethod.POST,"/crm/customers",Map.of("name","隔离验证客户","kind","ENTERPRISE","phone","13800001114"),200));
-        assertEquals(0,((List<?>)call(admin,HttpMethod.GET,"/crm/customers",null,200).get("data")).size());
+        assertEquals(1,((List<?>)call(admin,HttpMethod.GET,"/crm/customers?q=13800001114",null,200).get("data")).size());
         call(guest,HttpMethod.GET,"/crm/customers/"+customer,null,403);
         long business=id(call(owner,HttpMethod.POST,"/crm/businesses",Map.of("name","隔离参访","kind","商业参访","status","IN_PROGRESS","customer_ids",List.of(customer),"participant_ids",List.of(900003)),200));
         db.update("UPDATE users SET role='FOUNDER' WHERE id=900002");

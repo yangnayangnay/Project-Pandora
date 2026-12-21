@@ -66,19 +66,19 @@ THEN tasks are displayed in four quadrants
 3. "退回/确认"语义由申请-审批域承担:任务创建与修改经 task_change_requests 申请-审批流(TaskChangeService),权限、密码重置等域各有独立的 APPROVED/REJECTED 生命周期(Android 端对应 TaskReviewsActivity、ResetRequestsActivity),均不属于任务执行状态。
 
 ### Requirement: Scoped bidirectional business associations
-Task creation, editing and details SHALL support multiple visible business associations. Changing an association SHALL require business edit permission, task edit permission and at least one task assignee who is the business lead or a participant. Task-side association changes SHALL follow existing task approval and SHALL be revalidated before applying atomically. Business-side task selection SHALL enforce the same permissions and participant rule.
+Android and web task screens SHALL omit business controls and preserve existing links on ordinary edits. Legacy association changes SHALL require business and task edit permission and at least one assignee who leads or participates in the business. Task changes SHALL retain existing approval and atomic revalidation. Business-side task selection SHALL enforce the same access and personnel rules.
 #### Scenario: Approval pending
 - **WHEN** an ordinary employee submits a task with business associations
 - **THEN** neither the task nor its new associations become effective until the existing approval succeeds
 #### Scenario: Authorization revoked while waiting
 - **WHEN** business edit permission is revoked before a task request is approved
 - **THEN** approval cannot apply that association and the task transaction is rolled back
-#### Scenario: Create from business
-- **WHEN** a permitted editor chooses create task in a business task section
-- **THEN** the existing task form opens with that business preselected and the original approval flow remains effective
+#### Scenario: Preserve historical links
+- **WHEN** an existing task is edited in either client
+- **THEN** no business identifier is submitted and existing business relationships remain unchanged
 
 ### Requirement: Prepare associated tasks while creating business
-Business creation/editing SHALL support preparing new tasks through the existing task form in the task selector. Tasks SHALL remain local to the business draft until saving. Business saving SHALL submit prepared tasks through the original task flow atomically. Exempt tasks SHALL link immediately; pending tasks SHALL link only after approval, with permissions and personnel overlap revalidated.
+Neither client SHALL expose a business task selector. The server SHALL retain compatibility with existing drafts and approvals. Business saving SHALL submit prepared tasks through the original task flow atomically. Exempt tasks SHALL link immediately; pending tasks SHALL link only after approval, with permissions and personnel overlap revalidated.
 #### Scenario: Cancel unsaved business
 - **WHEN** the user prepares tasks and then abandons the business draft
 - **THEN** no server task, task approval or business is created

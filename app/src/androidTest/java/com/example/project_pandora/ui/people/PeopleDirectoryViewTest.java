@@ -18,6 +18,48 @@ import static org.junit.Assert.*;
 /** Compile without packaging; execution is deferred until device testing is authorized. */
 @RunWith(AndroidJUnit4.class)
 public class PeopleDirectoryViewTest {
+    @Test public void collaboratorDirectoryShowsMembersDirectlyAndKeepsSaveInPlace() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            Context context = new ContextThemeWrapper(InstrumentationRegistry.getInstrumentation().getTargetContext(), R.style.Theme_Project_Pandora);
+            var panel = com.example.project_pandora.databinding.ViewCrmCollaboratorsBinding.inflate(android.view.LayoutInflater.from(context));
+            var directory = panel.directory;
+            directory.useDirectDepartmentMembers();
+            directory.setSelectionMode(true);
+            var chosen = new java.util.ArrayList<String>();
+            directory.configure("", "暂无人员", () -> {}, p -> chosen.add(PeopleDirectory.name(p)), d -> {});
+            Map<String,Object> solo = Map.of("id",1,"real_name","无部门员工");
+            Map<String,Object> member = Map.of("id",2,"department_name","研发","team_name","客户端","real_name","开发员工");
+            directory.setPeople(List.of(solo,member));
+            RecyclerView list = directory.findViewById(R.id.recyclerPeople);
+            @SuppressWarnings("unchecked") var adapter = (RecyclerView.Adapter<RecyclerView.ViewHolder>) list.getAdapter();
+            var row = adapter.createViewHolder(list,0);
+            assertEquals(2, adapter.getItemCount());
+            int width = View.MeasureSpec.makeMeasureSpec(Math.round(360*context.getResources().getDisplayMetrics().density), View.MeasureSpec.EXACTLY);
+            int height = View.MeasureSpec.makeMeasureSpec(Math.round(640*context.getResources().getDisplayMetrics().density), View.MeasureSpec.EXACTLY);
+            panel.getRoot().measure(width,height);
+            panel.getRoot().layout(0,0,View.MeasureSpec.getSize(width),View.MeasureSpec.getSize(height));
+            int top = ((View)panel.savePeople.getParent()).getTop();
+            adapter.bindViewHolder(row,0);
+            row.itemView.performClick();
+            assertEquals("研发", directory.currentDepartment().name);
+            assertEquals(1,adapter.getItemCount());
+            adapter.bindViewHolder(row,0);
+            row.itemView.performClick();
+            assertEquals(List.of("开发员工"),chosen);
+            panel.getRoot().measure(width,height);
+            panel.getRoot().layout(0,0,View.MeasureSpec.getSize(width),View.MeasureSpec.getSize(height));
+            assertEquals(View.VISIBLE,panel.savePeople.getVisibility());
+            assertEquals(top,((View)panel.savePeople.getParent()).getTop());
+            assertTrue(((View)panel.savePeople.getParent()).getBottom()<=directory.getTop());
+            assertTrue(directory.back());
+            directory.setPeople(List.of(solo));
+            assertEquals(1,adapter.getItemCount());
+            adapter.bindViewHolder(row,0);
+            row.itemView.performClick();
+            assertEquals(List.of("开发员工","无部门员工"),chosen);
+        });
+    }
+
     @Test public void founderIsACompanyPersonAndHeadIsDirectlyUnderDepartment() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             Context context = new ContextThemeWrapper(InstrumentationRegistry.getInstrumentation().getTargetContext(), R.style.Theme_Project_Pandora);

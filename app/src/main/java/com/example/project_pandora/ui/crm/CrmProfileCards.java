@@ -16,6 +16,23 @@ import java.util.Map;
 
 final class CrmProfileCards {
     private CrmProfileCards() {}
+    private static java.time.LocalDate calendarDay;
+    private static CrmBirthdays birthdays;
+
+    // Views bind on the main thread. Convert the same 16 Shanghai days just once per day.
+    static int birthdayCountdown(Map<String,Object> customer,java.time.LocalDate today){
+        if(!today.equals(calendarDay)){
+            calendarDay=today;
+            birthdays=new CrmBirthdays(today,date->{
+                var day=java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Shanghai"));
+                day.clear();
+                day.set(date.getYear(),date.getMonthValue()-1,date.getDayOfMonth(),12,0);
+                var lunar=com.example.project_pandora.ui.widget.LunarDateWheelModel.from(day);
+                return lunar.leap?-1:lunar.month*100+lunar.day;
+            });
+        }
+        return birthdays.remaining(customer);
+    }
 
     static View customer(LinearLayout parent, Map<String, Object> row, Runnable open) {
         Context context = parent.getContext();
@@ -24,13 +41,15 @@ final class CrmProfileCards {
         var fields = customerResponsibilities(context,row);
         if(open==null && CrmData.yes(row.get("can_contact")))
             put(fields,context,R.string.crm_phone,CrmData.text(row.get("phone")));
-        put(fields,context,R.string.cf_tags,CrmArchive.tags(row,open==null?Integer.MAX_VALUE:3));
         var now=CrmArchive.now();
         if(row.containsKey("follow_summary")){
             String last=CrmArchive.display(row.get("last_follow"));
             fields.put(context.getString(R.string.cf_recent),last.isEmpty()?context.getString(R.string.cf_none)
                     :last+"  "+CrmData.text(row.get("last_channel")));
-            String next=CrmArchive.display(row.get("next_follow"));
+            String saved=CrmData.mallSavings(row.getOrDefault("saved_amount",CrmData.map(row.get("mall_member")).get("saved_amount")));
+            fields.put(context.getString(R.string.ca_saved),saved.isEmpty()?context.getString(R.string.crm_unregistered)
+                    :context.getString(R.string.crm_mall_yuan,saved));
+            String next=CrmArchive.reminderDate(row.get("next_follow"));
             int due=CrmArchive.due(row.get("next_follow"),now);
             put(fields,context,R.string.cf_next,due==0?next:context.getString(due,next));
         }
@@ -42,6 +61,14 @@ final class CrmProfileCards {
             if(CrmArchive.knownBanquet(row.get("banquet_used")))
                 status.add(context.getString(CrmData.yes(row.get("banquet_used"))?R.string.cf_used:R.string.cf_unused));
             put(fields,context,R.string.crm_mall_member,String.join("　",status));
+        }
+        int remaining=birthdayCountdown(row,now.toLocalDate());
+        if(remaining>=0){
+            String calendar=context.getString("LUNAR".equals(row.get("birthday_calendar"))?R.string.cf_lunar:R.string.cf_gregorian);
+            String birthday=CrmData.text(row.get("birthday"));
+            fields.put(context.getString(R.string.ca_birthday),remaining==0
+                    ?context.getString(R.string.ca_birthday_today,calendar,birthday)
+                    :context.getString(R.string.ca_birthday_soon,calendar,birthday,remaining));
         }
         View card = add(parent, CrmData.name(row), label(context, category),
                 color(context, enterprise ? R.color.color_success_surface : R.color.color_accent_soft),
@@ -61,6 +88,7 @@ final class CrmProfileCards {
         var fields = new LinkedHashMap<String, String>();
         fields.put(context.getString(R.string.crm_customer_responsible),
                 people.isEmpty() ? context.getString(R.string.crm_unregistered) : people);
+        put(fields,context,R.string.cf_creator,CrmData.text(row.get("creator_name")));
         return fields;
     }
 
@@ -153,6 +181,8 @@ final class CrmProfileCards {
             TextView content = new TextView(context);
             content.setTextAppearance(R.style.TextAppearance_Pandora_RecordMeta);
             content.setTextColor(color(context, R.color.color_text_primary));
+            if(label.equals(context.getString(R.string.ca_birthday)))
+                content.setTextColor(color(context,R.color.color_accent));
             if(label.equals(context.getString(R.string.cf_next))){
                 if(value.startsWith(context.getString(R.string.cf_overdue,"")))content.setTextColor(color(context,R.color.color_error));
                 if(value.startsWith(context.getString(R.string.cf_due,"")))content.setTextColor(color(context,R.color.cf_today_ink));

@@ -10,6 +10,21 @@ public class PeopleDirectoryTest {
         result.put("id", id); result.put("department_id", department); result.put("department_name", departmentName);
         result.put("real_name", name); result.put("username", username); result.put("team_name", team); return result;
     }
+    @Test public void directMemberModeIncludesUnassignedPeopleWithoutChangingOtherPickers() {
+        var unassigned = person(1, null, null, "甲", "a", "");
+        var missingName = person(2, 7L, " ", "乙", "b", "");
+        var member = person(3, 5L, "研发", "丙", "c", "一组");
+        var founder = person(4, 5L, "研发", "丁", "d", "");
+        founder.put("role", "FOUNDER");
+        var admin = person(5, null, null, "戊", "e", "");
+        admin.put("role", "ADMIN");
+        var people = List.of(unassigned, missingName, member, founder, admin);
+        assertEquals(List.of(founder), PeopleDirectory.rootPeople(people, false));
+        assertEquals(Set.of(unassigned, missingName, founder), new HashSet<>(PeopleDirectory.rootPeople(people, true)));
+        assertEquals(List.of(member), PeopleDirectory.departments(people).get(0).people);
+        assertEquals(List.of(unassigned), PeopleDirectory.rootPeople(List.of(unassigned), true));
+    }
+
     @Test public void groupsByDepartmentIdWithoutInventingUnassignedDepartment() {
         List<PeopleDirectory.Department> groups = PeopleDirectory.departments(Arrays.asList(
                 person(1, 10L, "研发", "甲", "a", "一组"), person(2, 10L, "研发", "乙", "b", "二组"),

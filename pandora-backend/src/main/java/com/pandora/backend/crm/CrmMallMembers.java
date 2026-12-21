@@ -43,7 +43,7 @@ final class CrmMallMembers {
 
     // Each intake supplies a member snapshot. Omitted orders remain in the local archive.
     Map<String, Long> register(long actor, Member input) {
-        access.require("FOUNDER".equals(access.role(actor)));
+        access.require(CrmAccess.customerManager(access.role(actor)));
         String source = input.source().trim();
         String number = input.memberNo().trim();
         var previous = db.queryForList("""
@@ -134,7 +134,12 @@ final class CrmMallMembers {
             return;
         }
         var orders = db.queryForList("""
-                SELECT o.* FROM crm_orders o LEFT JOIN crm_mall_members m ON m.id=o.mall_member_id
+                SELECT o.*,EXISTS(
+                    SELECT 1 FROM crm_mall_import_rows r WHERE r.external_order_id=o.external_id
+                      AND r.customer_id=m.customer_id AND r.outcome='LINKED'
+                      AND LOWER(r.nickname)=LOWER(m.nickname) AND LOWER(r.real_name)=LOWER(m.real_name)
+                ) AS excel_imported
+                FROM crm_orders o LEFT JOIN crm_mall_members m ON m.id=o.mall_member_id
                 WHERE o.customer_id=? OR (o.customer_id IS NULL AND m.customer_id=?) ORDER BY o.id DESC
                 """, customer, customer);
         if (!Boolean.TRUE.equals(detail.get("can_contact"))) {
@@ -151,7 +156,7 @@ final class CrmMallMembers {
         access.require(access.customer(actor, customer, true));
         String term = query.trim().toLowerCase(Locale.ROOT);
         if (term.isEmpty()) return List.of();
-        boolean founder = "FOUNDER".equals(access.role(actor));
+        boolean founder = CrmAccess.customerManager(access.role(actor));
         return db.queryForList("""
                 SELECT * FROM (
                     SELECT m.id,m.source,m.member_no,m.nickname,m.real_name,m.revision,
@@ -172,7 +177,7 @@ final class CrmMallMembers {
                 Long.class, customer);
         access.require(!customers.isEmpty() && access.customer(actor, customer, true));
         if (customers.get(0) != revision) throw conflict();
-        boolean founder = "FOUNDER".equals(access.role(actor));
+        boolean founder = CrmAccess.customerManager(access.role(actor));
         try {
             int updated = db.update("""
                     UPDATE crm_mall_members SET customer_id=?,revision=revision+1

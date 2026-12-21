@@ -9,18 +9,16 @@ const routes = [
     meta: { requiresAuth: false }
   },
   {
-    path: '/register',
-    name: 'Register',
-    component: () => import('@/views/login/RegisterView.vue'),
-    meta: { requiresAuth: false }
+    path: '/register', redirect: '/login'
   },
   {
     path: '/',
     component: () => import('@/components/Layout.vue'),
-    redirect: () => ['ADMIN', 'FOUNDER'].includes(getUser()?.role) ? '/user' : '/business',
+    redirect: '/user',
     children: [
-      { path: 'crm', redirect: '/business' },
-      { path: 'business', name: 'BusinessManagement', component: () => import('@/views/crm/CrmView.vue'), meta: { title: '业务管理' } },
+      { path: 'crm', name: 'ArchiveGrants', component: () => import('@/views/crm/CrmView.vue'), meta: { title: '档案授权', adminOnly: true } },
+      { path: 'customers', name: 'CustomerManagement', component: () => import('@/views/crm/CustomerManagement.vue'), meta: { title: '客户管理', adminOnly: true } },
+      { path: 'business', redirect: '/customers' },
       { path: 'user/archives', name: 'PersonnelArchives', component: () => import('@/views/crm/CrmView.vue'), props: { personnel: true }, meta: { title: '员工与合同档案' } },
       {
         path: 'dashboard',
@@ -183,16 +181,11 @@ router.beforeEach((to, from, next) => {
     return
   }
   const token = getToken()
-  const authenticated = isTokenValid()
-  const role = getUser()?.role
+  const authenticated = isTokenValid() && getUser()?.role === 'ADMIN'
   if (token && !authenticated) { removeToken(); removeUser() }
   if (to.meta.requiresAuth !== false && !authenticated) {
     next('/login')
-  } else if (to.meta.adminOnly && role !== 'ADMIN') {
-    next('/')
-  } else if (to.meta.personnelOnly && !['ADMIN','FOUNDER'].includes(role)) {
-    next('/user/archives')
-  } else if ((to.path === '/login' || to.path === '/register') && authenticated) {
+  } else if (to.path === '/login' && authenticated) {
     next('/')
   } else {
     next()

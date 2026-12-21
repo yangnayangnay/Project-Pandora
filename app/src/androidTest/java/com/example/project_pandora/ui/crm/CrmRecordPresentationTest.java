@@ -11,6 +11,93 @@ import java.util.*;
 import static org.junit.Assert.*;
 /** Source-compiled only; not a claim of device acceptance. */
 public class CrmRecordPresentationTest {
+    @Test public void completeAndRecordPrefillsOnlyTheSelectedActionWithPlanAndContact(){
+        Context context=ApplicationProvider.getApplicationContext();
+        var intent=CrmEditActivity.completeAndRecord(context,Map.of("id",7L,"name","客户","direct_tasks",List.of(99)),
+                Map.of("id",3L,"revision",2,"contact_id",6L,"next_at","2026-12-24T23:59","channel","电话沟通",
+                        "content","旧内容","next_action","核对签收情况","task_id",99));
+        assertEquals(CrmEditActivity.class.getName(),intent.getComponent().getClassName());
+        assertEquals("followups",intent.getStringExtra("kind"));
+        assertEquals(7L,intent.getLongExtra("parent_id",0));
+        assertFalse(intent.getStringExtra("context").contains("direct_tasks"));
+        var draft=CrmData.map(new com.google.gson.Gson().fromJson(intent.getStringExtra("record"),Map.class));
+        assertEquals(3L,CrmData.id(draft.get("callback_plan")));
+        assertEquals(6L,CrmData.id(draft.get("contact_id")));
+        assertEquals(2L,CrmData.id(draft.get("revision")));
+        assertEquals("核对签收情况",draft.get("content"));
+        assertTrue(Collections.disjoint(draft.keySet(),List.of("id","next_at","next_action","task_id")));
+    }
+    @Test public void lunarBirthdayUsesTheActualChineseNewYear(){
+        var customer=Map.<String,Object>of("can_contact",true,"birthday","1990-01-01","birthday_calendar","LUNAR");
+        assertEquals(1,CrmProfileCards.birthdayCountdown(customer,java.time.LocalDate.of(2026,2,16)));
+        assertEquals(0,CrmProfileCards.birthdayCountdown(customer,java.time.LocalDate.of(2026,2,17)));
+    }
+    @Test public void taskActionsStayAtEndAndStackWhenTooNarrow(){
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            Context context=new ContextThemeWrapper(ApplicationProvider.getApplicationContext(),R.style.Theme_Project_Pandora);
+            var panel=new LinearLayout(context);panel.setOrientation(LinearLayout.VERTICAL);
+            var actions=new SpacedActionRow(context);
+            actions.addView(ActionButtons.create(context,R.string.crm_choose_existing_tasks));
+            actions.addView(ActionButtons.secondary(context,R.string.crm_create_task));
+            CrmArchiveViews.endActions(panel,actions);
+            for(int width:new int[]{220,680,220}){
+                measureCard(panel,width);
+                assertEquals(panel.getWidth(),actions.getRight());
+                var first=actions.getChildAt(0);
+                var second=actions.getChildAt(1);
+                assertTrue(first.getRight()<=second.getLeft()||first.getBottom()<=second.getTop());
+                assertTrue(second.getBottom()<=panel.getHeight());
+            }
+        });
+    }
+    @Test public void fourFiltersReflowInPairsWithoutHidingPending(){
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            Context base=ApplicationProvider.getApplicationContext();
+            var config=new android.content.res.Configuration(base.getResources().getConfiguration());
+            config.fontScale=1.6f;
+            Context context=new ContextThemeWrapper(base.createConfigurationContext(config),R.style.Theme_Project_Pandora);
+            var strip=new CrmArchiveViews.FilterStrip(context);
+            for(int mode:CrmArchive.MAIN_MODES)strip.addFilter(ActionButtons.secondary(context,CrmArchive.MODES[mode]));
+            for(int width:new int[]{288,680,288}){
+                measureCard(strip,width);
+                var a=(LinearLayout)strip.getChildAt(0);
+                var b=(LinearLayout)strip.getChildAt(1);
+                assertEquals("待回访",((TextView)b.getChildAt(1)).getText().toString());
+                if(width==288)assertTrue(a.getBottom()<=b.getTop());
+                else assertTrue(a.getRight()<=b.getLeft());
+                for(var pair:List.of(a,b)){
+                    assertTrue(pair.getRight()<=strip.getWidth());
+                    assertTrue(pair.getChildAt(0).getRight()<=pair.getChildAt(1).getLeft());
+                    assertTrue(pair.getChildAt(1).getRight()<=pair.getWidth());
+                }
+            }
+        });
+    }
+    @Test public void archiveRowsKeepSummaryAndArrowSeparateAtLargeFont(){
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            Context base=ApplicationProvider.getApplicationContext();
+            for(float size:new float[]{1f,1.6f}){
+                var config=new android.content.res.Configuration(base.getResources().getConfiguration());
+                config.fontScale=size;
+                Context context=new ContextThemeWrapper(base.createConfigurationContext(config),R.style.Theme_Project_Pandora);
+                var panel=new LinearLayout(context);
+                var opened=new ArrayList<String>();
+                var row=CrmArchiveViews.module(panel,R.string.cf_delivery,"很长的记录内容，测试摘要边界",()->opened.add("services"));
+                for(int width:new int[]{288,380,288}){
+                    measureCard(row,width);
+                    assertTrue(row.getHeight()>=Math.round(48*context.getResources().getDisplayMetrics().density));
+                    assertTrue(row.getChildAt(0).getRight()<=row.getChildAt(1).getLeft());
+                    assertTrue(row.getChildAt(1).getRight()<=row.getChildAt(2).getLeft());
+                    assertTrue(row.getChildAt(2).getRight()<=row.getWidth());
+                }
+                assertTrue(row.performClick());
+                assertEquals(List.of("services"),opened);
+                var denied=CrmArchiveViews.module(panel,R.string.ca_orders,"无权限",null);
+                assertFalse(denied.isClickable());
+                assertEquals(2,denied.getChildCount());
+            }
+        });
+    }
     @Test public void customerSummariesShowOnlyKnownBanquetStatusAtLargeFont(){
         InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
             Context base=ApplicationProvider.getApplicationContext();
@@ -27,12 +114,15 @@ public class CrmRecordPresentationTest {
             var unknown=CrmProfileCards.customer(parent,customer,()->{});
             measureCard(unknown,288);
             assertFalse(unknown.getContentDescription().toString().contains("宴请未使用"));
-            customer.put("banquet_used",false);
+            customer.put("banquet_used",false);customer.put("saved_amount",0);
             var card=CrmProfileCards.customer(parent,customer,()->{});
             measureCard(card,288);
             var value=card.getContentDescription().toString();
-            assertTrue(value.contains("宴请未使用"));assertTrue(value.contains("重点客户"));
-            assertTrue(value.contains("微信沟通"));assertTrue(value.contains("12-18 10:00"));
+            assertTrue(value.contains("宴请未使用"));assertFalse(value.contains("重点客户"));
+            assertTrue(value.contains("已省金额")&&value.contains("0.00"));
+            assertTrue(value.indexOf("最近跟进")<value.indexOf("已省金额"));
+            assertTrue(value.indexOf("已省金额")<value.indexOf("下次跟进"));
+            assertTrue(value.contains("微信沟通"));assertTrue(value.contains("2026-12-18"));assertFalse(value.contains("12-18 10:00"));
             var fields=(LinearLayout)card.findViewById(R.id.crmProfileFields);
             for(int i=0;i<fields.getChildCount();i++){
                 var row=(LinearLayout)fields.getChildAt(i);

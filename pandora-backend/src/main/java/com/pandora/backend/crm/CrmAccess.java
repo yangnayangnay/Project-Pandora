@@ -5,7 +5,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import java.util.*;
 import com.pandora.backend.user.OrganizationRules;
-import com.pandora.backend.user.OrganizationHierarchy;
 
 @Service
 @org.springframework.context.annotation.DependsOn("crmMigration")
@@ -29,23 +28,24 @@ public class CrmAccess {
         return db.queryForObject("SELECT COUNT(*) FROM crm_businesses b WHERE b.id=? AND (b.owner_id=?"+
                 (edit?"":" OR EXISTS(SELECT 1 FROM crm_participants p WHERE p.business_id=b.id AND p.user_id=?)")+")",Integer.class,edit?new Object[]{id,actor}:new Object[]{id,actor,actor})>0;
     }
+    static boolean customerManager(String role){
+        return "FOUNDER".equals(role)||"ADMIN".equals(role);
+    }
     public boolean customer(long actor,long id,boolean edit) {
         String actorRole = role(actor);
-        var owners = db.queryForList("SELECT owner_id FROM crm_customers WHERE id=?", Long.class, id);
+        var owners = db.queryForList("SELECT owner_id FROM crm_customers WHERE id=? AND archived=0", Long.class, id);
         if (owners.isEmpty()) return false;
-        long owner = owners.get(0);
         if (grant(actor, "CUSTOMER", id, "EDIT") || (!edit && grant(actor, "CUSTOMER", id, "READ"))) return true;
-        if ("ADMIN".equals(actorRole)) return false;
-        if (owner == actor) return true;
+        if (customerManager(actorRole)) return true;
+        Long owner = owners.get(0);
+        if (owner != null && owner == actor) return true;
+        if (owner == null && db.queryForObject("SELECT COUNT(*) FROM crm_customers WHERE id=? AND created_by=?",Integer.class,id,actor)>0) return true;
         if (edit) return false;
         var collaborators = db.queryForList("SELECT user_id FROM crm_customer_collaborators WHERE customer_id=?", Long.class, id);
-        if (collaborators.contains(actor)) return true;
-        return "FOUNDER".equals(actorRole) && new OrganizationHierarchy(db).relatives(actor, false).stream()
-                .map(person -> ((Number) person.get("id")).longValue())
-                .anyMatch(person -> person == owner || collaborators.contains(person));
+        return collaborators.contains(actor);
     }
     public boolean contact(long actor,long id) {
-        return db.queryForObject("SELECT COUNT(*) FROM crm_customers WHERE id=? AND owner_id=?",Integer.class,id,actor)>0 || grant(actor,"CUSTOMER",id,"CONTACT");
+        return customerManager(role(actor)) || db.queryForObject("SELECT COUNT(*) FROM crm_customers WHERE id=? AND (owner_id=? OR (owner_id IS NULL AND created_by=?))",Integer.class,id,actor,actor)>0 || grant(actor,"CUSTOMER",id,"CONTACT");
     }
     public boolean employee(long actor,long id,String permission) { role(actor); return grant(actor,"EMPLOYEE",id,permission); }
     static boolean isContractEditor(String role) {

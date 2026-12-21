@@ -284,6 +284,9 @@ public class AuthController {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "登录端类型无效");
         }
         // 角色与客户端匹配：管理员仅可登录 Web 端
+        if ("WEB".equals(clientType) && !"ADMIN".equals(userRole)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "网页端仅允许管理员登录，请使用安卓客户端");
+        }
         if ("APP".equals(clientType) && "ADMIN".equals(userRole)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "管理员仅可登录管理员 Web 端");
         }

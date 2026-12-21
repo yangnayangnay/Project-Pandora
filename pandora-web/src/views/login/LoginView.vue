@@ -9,7 +9,7 @@
       <template #header>
         <div class="login-header">
           <h2>潘多拉 - 智能掌上工作系统</h2>
-          <p>Web 端登录</p>
+          <p>管理员登录</p>
         </div>
       </template>
 
@@ -22,9 +22,6 @@
         </el-form-item>
         <el-form-item>
           <el-button type="primary" size="large" style="width: 100%" :loading="loading" @click="handleLogin">登 录</el-button>
-        </el-form-item>
-        <el-form-item>
-          <el-link type="primary" @click="$router.push('/register')">没有账号？去注册</el-link>
         </el-form-item>
       </el-form>
     </el-card>
@@ -58,6 +55,11 @@ const handleLogin = async () => {
   loading.value = true
   try {
     const res = await login(form)
+    if (res.data?.user?.role !== 'ADMIN') {
+      userStore.logout()
+      ElMessage.error('网页端仅限管理员登录')
+      return
+    }
     userStore.setLoginData(res.data)
     ElMessage.success('登录成功')
     router.push('/')

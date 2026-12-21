@@ -10,9 +10,24 @@ final class CrmArchive {
     static final ZoneId ZONE=ZoneId.of("Asia/Shanghai");
     static final int[] MODES={R.string.cf_all,R.string.cf_mine,R.string.cf_today,R.string.cf_late,
             R.string.cf_never,R.string.cf_inactive,R.string.cf_expiring,R.string.cf_unused,
-            R.string.cf_unlinked,R.string.cf_used,R.string.cf_renew,R.string.cf_events};
+            R.string.cf_unlinked,R.string.cf_used,R.string.cf_renew,R.string.cf_events,R.string.ca_pending};
+    static final int PENDING=12;
+    static final int[] MAIN_MODES={0,1,2,PENDING};
+    static boolean pending(Map<String,Object> plan,long staff){
+        return (staff==0||id(plan.get("author_id"))==staff)
+                && plan.get("done_at")==null && parse(plan.get("next_at"))!=null;
+    }
+    static boolean canComplete(Map<String,Object> record){
+        return yes(record.get("can_edit"))&&pending(record,0);
+    }
+    static List<Map<String,Object>> plans(Map<String,Object> customer,long staff){
+        var plans=rows(customer.get("followups"));
+        plans.removeIf(plan->!pending(plan,staff));
+        plans.sort(Comparator.comparing(plan->parse(plan.get("next_at"))));
+        return plans;
+    }
     int mode,quietDays=30,expiryDays=30;
-    long actor,tag,staff;
+    long actor,staff;
     static LocalDateTime now(){return LocalDateTime.now(ZONE).withSecond(0).withNano(0);}
     static LocalDateTime parse(Object value){
         try{return LocalDateTime.parse(text(value).replace(' ','T'));}
@@ -21,6 +36,13 @@ final class CrmArchive {
     static String display(Object value){
         var time=parse(value);
         return time==null?"":time.toString().substring(0,16).replace('T',' ');
+    }
+    static String reminderDate(Object value){
+        var moment=parse(value);
+        return moment==null?"":moment.toLocalDate().toString();
+    }
+    static String reminderAt(LocalDate day){
+        return day.atTime(23,59).toString();
     }
     static int expiry(Object value,LocalDate today,int days){
         try{
@@ -35,13 +57,13 @@ final class CrmArchive {
         return next.toLocalDate().equals(now.toLocalDate())?R.string.cf_due:0;
     }
     boolean base(Map<String,Object> row){
-        if(tag>0&&rows(row.get("tags")).stream().noneMatch(t->id(t.get("id"))==tag))return false;
         return staff==0||rows(row.get("follow_summary")).stream().anyMatch(f->id(f.get("author_id"))==staff);
     }
     boolean matches(Map<String,Object> row,int index,LocalDateTime now){
         switch(index){
             case 0:return true;
             case 1:return actor>0&&(id(row.get("owner_id"))==actor||rows(row.get("responsible_people")).stream().anyMatch(t->id(t.get("id"))==actor));
+            case PENDING:return rows(row.get("open_contacts")).stream().anyMatch(plan->pending(plan,staff));
             case 2:case 3:
                 for(var summary:rows(row.get("open_contacts"))){
                     if(staff>0 && id(summary.get("author_id"))!=staff)continue;
@@ -69,17 +91,11 @@ final class CrmArchive {
     static int validate(Map<String,Object> form,LocalDateTime now){
         var actual=parse(form.get("occurred_at"));
         if(actual==null||actual.isAfter(now))return R.string.cf_time_error;
+        if(form.get("done_at")!=null)return 0;
         var next=parse(form.get("next_at"));
         if(!text(form.get("next_at")).isEmpty()&&next==null||
-                (next==null)!=text(form.get("next_action")).trim().isEmpty()||next!=null&&!next.isAfter(actual))
+                next!=null&&!next.isAfter(actual))
             return R.string.cf_plan_error;
-        if(id(form.get("id"))==0 && ((form.get("task_ids") instanceof List<?>?((List<?>)form.get("task_ids")).size():0)
-                +CrmPreparedTasks.payload(form.get("new_tasks")).size()>1))return R.string.cf_task_one;
         return 0;
-    }
-    static String tags(Map<String,Object> record,int limit){
-        var names=new ArrayList<String>();
-        for(var tag:rows(record.get("tags")))if(names.size()<limit)names.add(name(tag));
-        return String.join("　",names);
     }
 }

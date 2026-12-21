@@ -3,7 +3,6 @@ package com.pandora.backend.crm;
 import com.pandora.backend.audit.AuditService;
 import com.pandora.backend.common.BusinessException;
 import com.pandora.backend.common.ErrorCode;
-import com.pandora.backend.task.TaskChangeService;
 import java.time.*;
 import java.time.format.DateTimeParseException;
 import java.util.*;
@@ -33,7 +32,7 @@ final class CrmFollowUps {
     long requireAuthor(long actor,long id) {
         var ids=db.queryForList("""
                 SELECT f.customer_id FROM crm_followups f JOIN crm_customers c ON c.id=f.customer_id
-                WHERE f.id=? AND f.author_id=? AND c.archived=0
+                WHERE f.id=? AND f.author_id=? AND c.archived=0 AND f.deleted_at IS NULL
                 """,Long.class,id,actor);
         access.require(!ids.isEmpty() && canWrite(actor,ids.get(0)));
         return ids.get(0);
@@ -51,7 +50,7 @@ final class CrmFollowUps {
                 INSERT INTO crm_followup_history(followup_id,revision,occurred_at,channel,content,outcome,
                     contact_id,next_at,next_action,done_at,updated_at)
                 SELECT id,revision,occurred_at,channel,content,outcome,contact_id,next_at,next_action,done_at,updated_at
-                FROM crm_followups WHERE id=? AND revision=?
+                FROM crm_followups WHERE id=? AND revision=? AND deleted_at IS NULL
                 """,id,revision(version));
         if(copied!=1)throw conflict();
     }
@@ -65,9 +64,20 @@ final class CrmFollowUps {
                 Long.class,customer).isEmpty());
     }
 
-    Map<String,Object> save(long actor,long customer,Long id,Map<String,Object> data,TaskChangeService tasks) {
-        fields(data,"channel","content","outcome","occurred_at","contact_id","next_at","next_action",
-                "task_id","new_task","revision");
+    void delete(long actor,long customer,long id,long revision) {
+        lock(customer);
+        access.require(requireAuthor(actor,id)==customer);
+        snapshot(id,revision);
+        if(db.update("""
+                UPDATE crm_followups SET deleted_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP,revision=revision+1
+                WHERE id=? AND customer_id=? AND revision=? AND deleted_at IS NULL
+                """,id,customer,revision)!=1)throw conflict();
+        db.update("UPDATE crm_customers SET updated_at=CURRENT_TIMESTAMP WHERE id=?",customer);
+        new AuditService(db).record(actor,"crmFollowDelete","CUSTOMER",customer,"删除跟进","CRM_CHANGE","跟进 #"+id);
+    }
+
+    Map<String,Object> save(long actor,long customer,Long id,Map<String,Object> data) {
+        fields(data,"channel","content","outcome","occurred_at","contact_id","next_at","next_action","revision");
         lock(customer);
         access.require(canWrite(actor,customer));
         String channel=text(data,"channel",32,true),content=text(data,"content",2000,true);
@@ -76,8 +86,7 @@ final class CrmFollowUps {
         var actual=time(data,"occurred_at",true);
         var next=time(data,"next_at",false);
         if(actual.isAfter(LocalDateTime.now(ZONE)))throw invalid("跟进时间不能晚于当前时间");
-        if((next==null)!=action.isBlank() || next!=null&&!next.isAfter(actual))
-            throw invalid("下次跟进需填写事项，且计划时间应晚于本次沟通");
+        if(next!=null&&!next.isAfter(actual))throw invalid("下次联系时间应晚于本次沟通");
         Long contact=data.get("contact_id")==null||"".equals(data.get("contact_id"))?null:number(data.get("contact_id"));
         if(contact!=null) {
             access.require(access.contact(actor,customer));
@@ -88,35 +97,12 @@ final class CrmFollowUps {
         }
         var response=new LinkedHashMap<String,Object>();
         if(id==null) {
-            Long task=null,request=null;
-            if(data.containsKey("task_id")||data.containsKey("new_task")) {
-                access.require(access.customer(actor,customer,true));
-                if(data.containsKey("task_id")) {
-                    if(data.containsKey("new_task")) throw invalid("每次跟进可选择一项任务");
-                    task=number(data.get("task_id"));
-                    access.require(new CrmTaskLinks(db,access).taskEditable(actor,task));
-                    if(db.update("""
-                            INSERT INTO crm_customer_tasks(customer_id,task_id) SELECT ?,?
-                            WHERE NOT EXISTS(SELECT 1 FROM crm_customer_tasks WHERE customer_id=? AND task_id=?)
-                            """,customer,task,customer,task)>0)
-                        db.update("UPDATE crm_customers SET revision=revision+1 WHERE id=?",customer);
-                } else {
-                    if(!(data.get("new_task") instanceof Map<?,?> raw)||tasks==null)throw invalid("任务内容无效");
-                    var draft=new LinkedHashMap<String,Object>();
-                    raw.forEach((k,v)->draft.put(k.toString(),v));
-                    draft.put("customerId",customer);
-                    var submission=tasks.submit(actor,"CREATE",null,draft);
-                    if(submission.get("id")!=null)task=number(submission.get("id"));
-                    if(submission.get("requestId")!=null)request=number(submission.get("requestId"));
-                    response.put("task_submissions",List.of(submission));
-                }
-            }
             var keys=new GeneratedKeyHolder();
-            Object[] values={customer,actor,actual,channel,content,result,contact,next,action,task,request};
+            Object[] values={customer,actor,actual,channel,content,result,contact,next,action};
             db.update(conn->{
                 var stmt=conn.prepareStatement("""
                         INSERT INTO crm_followups(customer_id,author_id,occurred_at,channel,content,outcome,
-                            contact_id,next_at,next_action,task_id,request_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                            contact_id,next_at,next_action) VALUES(?,?,?,?,?,?,?,?,?)
                         """,new String[]{"id"});
                 for(int i=0;i<values.length;i++)stmt.setObject(i+1,values[i]);
                 return stmt;
@@ -124,14 +110,21 @@ final class CrmFollowUps {
             id=keys.getKey().longValue();
         } else {
             access.require(requireAuthor(actor,id)==customer);
-            if(data.containsKey("new_task")||data.containsKey("task_id"))throw invalid("不能改写原始任务来源");
+            if(db.queryForObject("""
+                    SELECT COUNT(*) FROM crm_callback_links l
+                    JOIN crm_followups p ON p.id=l.plan_id JOIN crm_followups r ON r.id=l.record_id
+                    WHERE p.deleted_at IS NULL AND r.deleted_at IS NULL AND
+                        ((l.plan_id=? AND r.occurred_at<?) OR (l.record_id=? AND p.occurred_at>?))
+                    """,Integer.class,id,actual,id,actual)>0)throw invalid("回访时间不能早于原跟进时间");
             snapshot(id,data.get("revision"));
             boolean changeContact=data.containsKey("contact_id") && access.contact(actor,customer);
             int changed=db.update("""
                     UPDATE crm_followups SET occurred_at=?,channel=?,content=?,outcome=?,
-                        contact_id=CASE WHEN ? THEN ? ELSE contact_id END,next_at=?,next_action=?,
+                        contact_id=CASE WHEN ? THEN ? ELSE contact_id END,
+                        next_at=CASE WHEN done_at IS NULL THEN ? ELSE next_at END,
+                        next_action=CASE WHEN done_at IS NULL THEN ? ELSE next_action END,
                         revision=revision+1,updated_at=CURRENT_TIMESTAMP
-                    WHERE id=? AND revision=? AND done_at IS NULL
+                    WHERE id=? AND revision=? AND deleted_at IS NULL
                     """,actual,channel,content,result,changeContact,contact,next,action,id,revision(data.get("revision")));
             if(changed!=1)throw conflict();
         }
@@ -141,16 +134,31 @@ final class CrmFollowUps {
         return response;
     }
 
-    void finish(long actor,long customer,long id,Map<String,Object> data) {
-        fields(data,"revision");
+    Map<String,Object> finish(long actor,long customer,long id,Map<String,Object> data) {
+        fields(data,"revision","occurred_at","channel","content","outcome","contact_id",
+                "next_at","next_action");
         lock(customer);
         access.require(requireAuthor(actor,id)==customer);
+        if (text(data,"content",2000,false).isBlank())
+            throw invalid("请填写本次回访内容后再完成回访");
+        var actual=time(data,"occurred_at",true);
+        var plan=db.queryForList("""
+                SELECT occurred_at FROM crm_followups
+                WHERE id=? AND customer_id=? AND revision=? AND deleted_at IS NULL AND done_at IS NULL AND next_at IS NOT NULL
+                """,LocalDateTime.class,id,customer,revision(data.get("revision")));
+        if(plan.isEmpty())throw conflict();
+        if(actual.isBefore(plan.get(0)))throw invalid("回访时间不能早于原跟进时间");
         snapshot(id,data.get("revision"));
         if(db.update("""
                 UPDATE crm_followups SET done_at=?,updated_at=CURRENT_TIMESTAMP,revision=revision+1
-                WHERE id=? AND revision=? AND next_at IS NOT NULL AND done_at IS NULL
+                WHERE id=? AND revision=? AND deleted_at IS NULL AND next_at IS NOT NULL AND done_at IS NULL
                 """,LocalDateTime.now(ZONE),id,revision(data.get("revision")))!=1)throw conflict();
-        new AuditService(db).record(actor,"crmFollowDone","CUSTOMER",customer,"完成回访计划","CRM_CHANGE","跟进 #"+id);
+        // The service transaction covers the snapshot, closing the plan and writing the actual visit.
+        var record=save(actor,customer,null,data);
+        db.update("INSERT INTO crm_callback_links(plan_id,record_id) VALUES(?,?)",id,record.get("id"));
+        new AuditService(db).record(actor,"crmFollowDone","CUSTOMER",customer,"完成回访计划","CRM_CHANGE",
+                "跟进 #"+id+"，回访 #"+record.get("id"));
+        return record;
     }
 
     static void localTimes(Map<String,Object> row,String... keys) {
@@ -162,39 +170,33 @@ final class CrmFollowUps {
         boolean contact=Boolean.TRUE.equals(detail.get("can_contact"));
         boolean write=canWrite(actor,customer) && ((Number)detail.get("archived")).intValue()==0;
         detail.put("can_follow",write);
-        var visible=new HashMap<Long,Map<String,Object>>();
-        for(Object t:(List<?>)detail.get("direct_tasks")) {
-            @SuppressWarnings("unchecked") var task=(Map<String,Object>)t;
-            visible.put(number(task.get("id")),task);
-        }
         var records=db.queryForList("""
-                SELECT f.*,COALESCE(NULLIF(TRIM(u.real_name),''),u.username) AS author_name,
-                    t.name AS contact_name,r.status AS approval_status,COALESCE(f.task_id,r.task_id) AS linked_id
+                SELECT f.id,f.customer_id,f.author_id,f.occurred_at,f.channel,f.content,f.outcome,f.contact_id,
+                    f.next_at,f.next_action,f.done_at,f.revision,f.updated_at,
+                    COALESCE(NULLIF(TRIM(u.real_name),''),u.username) AS author_name,
+                    visit.id AS callback_id,source_plan.id AS plan_id,origin.plan_id IS NOT NULL AS is_callback,
+                    t.name AS contact_name
                 FROM crm_followups f JOIN users u ON u.id=f.author_id
+                LEFT JOIN crm_callback_links completed ON completed.plan_id=f.id
+                LEFT JOIN crm_callback_links origin ON origin.record_id=f.id
+                LEFT JOIN crm_followups visit ON visit.id=completed.record_id AND visit.deleted_at IS NULL
+                LEFT JOIN crm_followups source_plan ON source_plan.id=origin.plan_id AND source_plan.deleted_at IS NULL
                 LEFT JOIN crm_contacts t ON t.id=f.contact_id AND t.customer_id=f.customer_id
-                LEFT JOIN task_change_requests r ON r.id=f.request_id
-                WHERE f.customer_id=? ORDER BY f.occurred_at DESC,f.id DESC
+                WHERE f.customer_id=? AND f.deleted_at IS NULL ORDER BY f.occurred_at DESC,f.id DESC
                 """,customer);
         Map<Long,List<Map<String,Object>>> files=new HashMap<>();
         if(!records.isEmpty()) for(var file:db.queryForList("""
                 SELECT a.id,a.name,a.followup_id FROM crm_followup_files a JOIN crm_followups f ON f.id=a.followup_id
-                WHERE f.customer_id=? ORDER BY a.id
+                WHERE f.customer_id=? AND f.deleted_at IS NULL ORDER BY a.id
                 """,customer)) files.computeIfAbsent(number(file.get("followup_id")),k->new ArrayList<>()).add(file);
         for(var row:records) {
             boolean mine=number(row.get("author_id"))==actor;
-            row.put("can_edit",write&&mine&&row.get("done_at")==null);
+            row.put("can_edit",write&&mine);
+            row.put("can_delete",write&&mine);
             row.put("can_upload",write&&mine);
             row.put("attachments",files.getOrDefault(number(row.get("id")),List.of()));
             localTimes(row,"occurred_at","next_at","done_at","updated_at");
             if(!contact){row.remove("contact_id");row.remove("contact_name");}
-            row.remove("task_id");row.remove("request_id");
-            Object linked=row.remove("linked_id");
-            if(!mine)row.remove("approval_status");
-            if(linked!=null && visible.containsKey(number(linked))){
-                var task=visible.get(number(linked));
-                task.put("from_followup",true);
-                row.put("task_id",linked);row.put("task_name",task.get("name"));
-            }
         }
         detail.put("followups",records);
     }

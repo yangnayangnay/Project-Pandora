@@ -15,6 +15,30 @@ public final class CrmData {
     public static String text(Object raw){return raw==null?"":raw.toString();}
     public static String name(Map<String,Object> row){return text(row.getOrDefault("name",row.getOrDefault("real_name",row.get("username"))));}
 
+    static List<Map<String,Object>> visibleOrders(Map<String,Object> customer){
+        if(yes(customer.get("can_view_all_orders"))&&yes(customer.get("can_order"))){
+            var orders=rows(customer.get("orders"));
+            restrictOrders(customer,orders);
+            return orders;
+        }
+        return importedOrders(customer);
+    }
+
+    static List<Map<String,Object>> importedOrders(Map<String,Object> customer){
+        if(!yes(customer.get("can_order")))return List.of();
+        var orders=rows(customer.get("orders"));
+        orders.removeIf(order->!"ADMIN_EXCEL".equals(order.get("source"))&&!yes(order.get("excel_imported")));
+        restrictOrders(customer,orders);
+        return orders;
+    }
+
+    private static void restrictOrders(Map<String,Object> customer,List<Map<String,Object>> orders){
+        orders.removeIf(order->order.get("customer_id")!=null&&id(order.get("customer_id"))!=id(customer.get("id")));
+        if(!yes(customer.get("can_contact")))for(var order:orders){
+            order.remove("recipient");order.remove("recipient_phone");order.remove("recipient_address");
+        }
+    }
+
     static String mallSavings(Object value) {
         if (!(value instanceof Number)) return "";
         return new java.math.BigDecimal(value.toString()).setScale(2,java.math.RoundingMode.HALF_UP).toPlainString();

@@ -1,0 +1,42 @@
+<resources>
+    <string name="ca_pending">待回访</string>
+    <string name="ca_saved">已省金额</string>
+    <string name="ca_optional">回访提醒日期（选填）</string>
+    <string name="ca_empty">该客户已无待回访提醒</string>
+    <string name="ca_done">已完成回访</string>
+    <string name="ca_record">完成回访并记录\n添加跟进记录</string>
+    <string name="ca_remove">删除</string>
+    <string name="ca_confirm">删除此次回访提醒？原跟进内容和修改历史将保留。</string>
+    <string name="ca_readonly">仅原作者可管理此提醒</string>
+    <string name="ca_count">%1$d 条</string>
+    <string name="ca_title">%1$s（%2$d）</string>
+    <string name="ca_orders">订单</string>
+    <string name="ca_no_order_access">无订单查看权限</string>
+    <string name="ca_no_orders">暂无关联的 Excel 导入订单</string>
+    <string name="ca_order_id">订单号　%1$s</string>
+    <string name="ca_file_remove">移除附件　%1$s</string>
+    <string name="ca_bad_file">附件为空、无法读取或合计超过 5 MB，请重新选择</string>
+    <string name="ca_plan_label">%1$s　%2$s\n%3$s</string>
+    <string name="ca_entry">[ %1$s ]</string>
+    <string name="ca_meta">%1$s　%2$s</string>
+    <string-array name="ca_order_fields">
+        <item>下单时间</item><item>商品信息</item><item>订单金额</item><item>实付金额</item>
+        <item>订单状态</item><item>支付状态</item><item>交易号</item><item>物流公司</item>
+        <item>运单号</item><item>收件人</item><item>联系电话</item><item>收件地址</item>
+    </string-array>
+    <string name="ca_action_optional">下次跟进事项（选填）</string>
+    <string name="ca_delete_customer">删除客户档案</string>
+    <string name="ca_confirm_delete">确定删除“%1$s”的客户档案？删除后该客户将从档案列表中移除，历史记录保留。</string>
+    <string name="ca_deleted">客户档案已删除</string>
+    <string name="ca_birthday">生日提醒</string>
+    <string name="ca_birthday_today">%1$s %2$s　今天生日</string>
+    <string name="ca_birthday_soon">%1$s %2$s　还有 %3$d 天</string>
+    <string name="ca_all_orders_empty">暂无关联订单</string>
+    <string name="ca_contact_name">联系人姓名</string>
+    <string name="ca_new_contacts">企业联系人（选填）</string>
+    <string name="ca_contact_number">联系人 %1$d</string>
+    <string name="ca_more_contacts">再添加一位联系人</string>
+    <string name="ca_contact_edit">修改联系人</string>
+    <string name="ca_contact_create">新增企业联系人</string>
+    <string name="ca_contact_missing">请填写第 %1$d 位联系人姓名</string>
+</resources>

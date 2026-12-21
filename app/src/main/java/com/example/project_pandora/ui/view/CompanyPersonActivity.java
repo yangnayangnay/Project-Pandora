@@ -20,7 +20,7 @@ public final class CompanyPersonActivity extends com.example.project_pandora.ui.
         binding.btnPersonTasks.setOnClickListener(v -> open(CompanyPersonTasksActivity.class));
         binding.btnPersonLogs.setOnClickListener(v -> open(CompanyPersonLogsActivity.class));
         var crm = new com.google.android.material.button.MaterialButton(this,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        crm.setText(com.example.project_pandora.R.string.crm_businesses);
+        crm.setText(com.example.project_pandora.R.string.crm_employees);
         crm.setMinHeight(Math.round(48*getResources().getDisplayMetrics().density));
         crm.setOnClickListener(v -> startActivity(new android.content.Intent(this,com.example.project_pandora.ui.crm.CrmDetailActivity.class).putExtra("kind","employees").putExtra("id",userId)));
         ((android.view.ViewGroup)binding.btnPersonLogs.getParent()).addView(crm,new android.widget.LinearLayout.LayoutParams(0,-2,1));

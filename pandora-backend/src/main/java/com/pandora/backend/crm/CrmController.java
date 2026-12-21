@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 @RequestMapping("/crm")
 public class CrmController {
     private final CrmService service;private final CrmAttachments files;private final CrmAccess access;
+    @org.springframework.beans.factory.annotation.Autowired private CrmMallWorkbookImport mallImport;
     public CrmController(CrmService service,CrmAttachments files,CrmAccess access) {this.service=service;this.files=files;this.access=access;}
     private long actor() {return (Long)SecurityContextHolder.getContext().getAuthentication().getPrincipal();}
     @GetMapping("/membership-options") public ApiResponse<?> membershipOptions(){return ApiResponse.success(service.membershipOptions(actor()));}
@@ -37,21 +38,21 @@ public class CrmController {
         meta.put("can_grant","ADMIN".equals(role));
         meta.put("orders_connected",false);
         meta.put("automatic_reminders",false);
-        meta.put("customer_tags",service.customerTags(actor()));
         meta.put("follow_channels",CrmFollowUps.CHANNELS);
         meta.put("follow_outcomes",CrmFollowUps.OUTCOMES);
         return ApiResponse.success(meta);
     }
     @GetMapping("/customers") public ApiResponse<?> customers(@RequestParam(defaultValue="") String q,@RequestParam(required=false) String kind,@RequestParam(required=false) Long owner) {return ApiResponse.success(service.filteredCustomers(actor(),q,kind,owner));}
-    @PostMapping("/customer-tags")
-    public ApiResponse<?> configureTag(@RequestBody Map<String,Object> data){
-        service.configureTag(actor(),data);
-        return ApiResponse.success();
-    }
     @PutMapping("/customers/{customer}/banquet")
     public ApiResponse<?> banquet(@PathVariable long customer,@RequestBody Map<String,Object> data){
         service.banquet(actor(),customer,data);
         return ApiResponse.success();
+    }
+    @PostMapping(value="/customers/{customer}/followups/with-files",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<?> followWithFiles(@PathVariable long customer,@RequestParam(required=false) Long editId,
+            @RequestParam(required=false) Long planId,@RequestPart("record") Map<String,Object> record,
+            @RequestPart("file") List<MultipartFile> attachments) throws java.io.IOException {
+        return ApiResponse.success(service.followWithFiles(actor(),customer,editId,planId,record,attachments));
     }
     @PostMapping("/customers/{customer}/followups")
     public ApiResponse<?> follow(@PathVariable long customer,@RequestBody Map<String,Object> data){
@@ -61,10 +62,14 @@ public class CrmController {
     public ApiResponse<?> editFollow(@PathVariable long customer,@PathVariable long id,@RequestBody Map<String,Object> data){
         return ApiResponse.success(service.follow(actor(),customer,id,data));
     }
+    @DeleteMapping("/customers/{customer}/followups/{id}")
+    public ApiResponse<?> deleteFollow(@PathVariable long customer,@PathVariable long id,@RequestParam long revision){
+        service.deleteFollow(actor(),customer,id,revision);
+        return ApiResponse.success();
+    }
     @PutMapping("/customers/{customer}/followups/{id}/complete")
     public ApiResponse<?> completeFollow(@PathVariable long customer,@PathVariable long id,@RequestBody Map<String,Object> data){
-        service.completeFollow(actor(),customer,id,data);
-        return ApiResponse.success();
+        return ApiResponse.success(service.completeFollow(actor(),customer,id,data));
     }
     @GetMapping("/customers/{customer}/followups/{id}/history")
     public ApiResponse<?> followHistory(@PathVariable long customer,@PathVariable long id){
@@ -100,12 +105,27 @@ public class CrmController {
                 .header("X-Export-Order-Count",Integer.toString(orders.orderCount()))
                 .body(CrmOrderWorkbook.write(orders.rows()));
     }
+    @PostMapping(value="/mall-imports",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<?> importMall(@RequestParam("file") MultipartFile file) throws java.io.IOException {
+        return ApiResponse.success(mallImport.upload(actor(),file));
+    }
+    @GetMapping("/mall-imports") public ApiResponse<?> mallImports(){return ApiResponse.success(mallImport.history(actor()));}
+    @GetMapping("/mall-imports/{id}/rows") public ApiResponse<?> mallImportRows(@PathVariable String id){return ApiResponse.success(mallImport.rows(actor(),id));}
     @GetMapping("/customers/{id}") public ApiResponse<?> customer(@PathVariable long id) {return ApiResponse.success(service.customer(actor(),id));}
     @GetMapping("/services/{id}") public ApiResponse<?> service(@PathVariable long id){return ApiResponse.success(service.serviceDetail(actor(),id));}
     @PostMapping("/customers") public ApiResponse<?> createCustomer(@RequestBody Map<String,Object> data) {return ApiResponse.success(service.saveCustomer(actor(),null,data));}
+    @DeleteMapping("/customers/{id}")
+    public ApiResponse<?> deleteCustomer(@PathVariable long id,@RequestParam long revision){
+        service.archiveCustomer(actor(),id,revision);
+        return ApiResponse.success();
+    }
     @PutMapping("/customers/{id}") public ApiResponse<?> updateCustomer(@PathVariable long id,@RequestBody Map<String,Object> data) {return ApiResponse.success(service.saveCustomer(actor(),id,data));}
     @PutMapping("/customers/{id}/collaborators") public ApiResponse<?> customerCollaborators(@PathVariable long id,@RequestBody Map<String,Object> data) {return ApiResponse.success(service.saveCustomerCollaborators(actor(),id,data));}
     @PutMapping("/customers/{id}/tasks") public ApiResponse<?> customerTasks(@PathVariable long id,@RequestBody Map<String,Object> data) {return ApiResponse.success(service.saveCustomerTasks(actor(),id,data));}
+    @PutMapping("/customers/{id}/contacts/{contactId}")
+    public ApiResponse<?> updateContact(@PathVariable long id,@PathVariable long contactId,@RequestBody Map<String,Object> data) {
+        return ApiResponse.success(service.updateContact(actor(),id,contactId,data));
+    }
     @PostMapping("/customers/{id}/{kind}") public ApiResponse<?> record(@PathVariable long id,@PathVariable String kind,@RequestBody Map<String,Object> data) {return ApiResponse.success(service.addCustomerRecord(actor(),id,kind,data));}
     @GetMapping("/businesses") public ApiResponse<?> businesses(@RequestParam(defaultValue="") String q,@RequestParam(required=false) Long employee,@RequestParam(required=false) String kind,@RequestParam(required=false) Long owner,@RequestParam(required=false) Long participant,@RequestParam(required=false) Long customer,@RequestParam(required=false) Long task) {return ApiResponse.success(service.filteredBusinesses(actor(),q,kind,employee,owner,participant,customer,task));}
     @GetMapping("/businesses/{id}") public ApiResponse<?> business(@PathVariable long id) {return ApiResponse.success(service.business(actor(),id));}

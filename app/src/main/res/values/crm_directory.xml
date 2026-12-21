@@ -13,9 +13,9 @@
     <string name="crm_clear_selection">清空选择</string>
     <string name="crm_task_picker">关联任务</string>
     <string name="crm_prepare_task">创建任务并关联</string>
-    <string name="crm_task_prepared">待随业务保存 · %1$s</string>
-    <string name="crm_task_draft_hint">此任务将在保存业务时提交，并沿用原任务审核。</string>
-    <string name="crm_task_draft_confirm">保留到业务表单</string>
+    <string name="crm_task_prepared">待提交任务 · %1$s</string>
+    <string name="crm_task_draft_hint">保存表单时提交任务，沿用原任务审核流程。</string>
+    <string name="crm_task_draft_confirm">保留任务草稿</string>
     <string name="crm_pending_tasks_saved">业务已保存，%1$d项新任务待审核，通过后自动关联。</string>
     <string name="crm_task_keyword">搜索任务、正文或标签</string>
     <string name="crm_task_status">任务状态</string>

@@ -2,18 +2,37 @@
 
 ## Purpose
 
-集中维护个人和企业客户、会员资格、权益履约与业务协作记录，通过独立客户、业务和人员关联实现双向追溯。按本人负责、参与及明确授权控制资料范围，保持原任务权限，禁止把未知商城和权益规则当成已实现能力。
+维护个人和企业客户、订单、会员资格与权益履约。网页管理员与安卓创始人管理全部客户，其他人员按原授权访问。两端移除业务功能入口并保留历史关系，任务与合同仍按独立权限控制。
 
 ## Requirements
 
 ### Requirement: Customer and business records
-The system SHALL maintain personal/enterprise customer records separately from employee accounts, with enterprise contacts, source identifiers and explicit ownership. A business SHALL support multiple customers, a lead employee and multiple participants. Related tasks SHALL retain their original authorization and state rules. Same-name customers SHALL NOT be automatically merged.
+The system SHALL maintain personal/enterprise customer records separately from employee accounts, with enterprise contacts, source identifiers and an optional responsible employee. Customer creator and responsible employee SHALL be recorded independently. A business SHALL support multiple customers, a lead employee and multiple participants. Related tasks SHALL retain their original authorization and state rules. Same-name customers SHALL NOT be automatically merged.
 #### Scenario: Atomic relationships
 - **WHEN** a permitted user saves multiple customer and participant relationships
 - **THEN** all relationships persist together or none persist on validation failure
 
+#### Scenario: Creator without assignment
+- **WHEN** a founder creates a customer without selecting a responsible employee
+- **THEN** the creator is recorded, the owner remains empty, and the founder can maintain the customer and add follow-ups
+
+### Requirement: Administrator mall workbook intake
+Administrators SHALL import mall member and order records from a workbook and retain a batch record with per-row outcomes. Customer matching SHALL use the mall nickname and the real name in the row notes, and SHALL link only one matching customer. Membership amount and activity snapshots SHALL update once per member. Orders SHALL be idempotently identified by source and external order number.
+#### Scenario: Ambiguous member match
+- **WHEN** a row does not identify exactly one customer
+- **THEN** the row remains unlinked with a review reason
+#### Scenario: Repeated member and order rows
+- **WHEN** the same member snapshot or order is imported again
+- **THEN** the member snapshot is updated and the order is updated by its external number without duplicate accumulation
+
+### Requirement: Customer birthday calendar
+Customer birthdays SHALL record whether the entered date is Gregorian or lunar. Legacy birthdays SHALL default to Gregorian and both types SHALL be shown on customer details.
+#### Scenario: Birthday calendar selection
+- **WHEN** a user records a customer birthday
+- **THEN** the selected calendar type is saved and shown with the date
+
 ### Requirement: Scoped access
-The system SHALL restrict customer and business lists, search, details and related queries to ownership, participation or explicit authorization. Contact fields and orders SHALL be independently protected. An administrator SHALL manage grants without implicit business access. Business identity labels SHALL NOT confer organization roles.
+The system SHALL allow active founders and web administrators to manage all active customers, contacts and orders. Other users retain scoped customer permissions, independent contact and order checks. Business data retains its existing access checks. Business identity labels SHALL NOT confer organization roles.
 #### Scenario: Tampered identifier
 - **WHEN** a user substitutes an inaccessible record ID or search filter
 - **THEN** no restricted record or contact information is returned
@@ -76,13 +95,10 @@ Administrators SHALL search grants by recipient name or employee number and reso
 - **THEN** the selector returns only minimal identifying fields and the customer detail remains forbidden without explicit authorization
 
 ### Requirement: Scoped relationship filters and business calendar
-Customer queries SHALL support owner filtering. Business queries SHALL support lead, participant, customer and task filters in combination, within the caller's original visibility. Business calendar and editing SHALL share type colors, existing calendar and date-picker interactions. Clickable relationship cards SHALL be visually distinct, and the business lead SHALL link to the employee record.
-#### Scenario: Hidden linked object
-- **WHEN** a caller supplies a customer or task identifier outside their visibility
-- **THEN** no unauthorized business or object metadata is disclosed by the filter
-#### Scenario: Shared business selection
-- **WHEN** task creation or editing requests a business selection
-- **THEN** the same scoped business filter interface is reused
+Customer queries SHALL support filtering by responsible person, including collaborators. Existing business filter APIs SHALL enforce the original scope, with calendar and relationship selectors retired from both clients.
+#### Scenario: Scope of search
+- **WHEN** an employee searches by responsible person
+- **THEN** only customers already accessible to that employee are included
 
 ### Requirement: Managed business type identities
 Only the system administrator SHALL create, rename, order, color or deactivate business types. Business type identities SHALL remain stable on rename. Deactivated types SHALL remain readable on historical records and SHALL NOT be newly selected. Used types SHALL NOT be physically deleted.
@@ -90,17 +106,11 @@ Only the system administrator SHALL create, rename, order, color or deactivate b
 - **WHEN** an administrator renames then deactivates an existing business type
 - **THEN** historical business references retain their identity and remain editable without requiring a different type, while new businesses cannot select the inactive type
 
-### Requirement: Complete date-driven business calendar
-The business month calendar SHALL display every week without clipping. Selecting a date SHALL update the selected date and the business list below without opening a dialog. Business entries SHALL open details, and overflow SHALL use the task-calendar record popup. Continuous businesses SHALL render as continuous bars within each week, with continuation across weeks. Visible calendar controls and business enums SHALL use Chinese.
-#### Scenario: Six-week month
-- **WHEN** the visible month occupies six calendar weeks with enlarged text
-- **THEN** all dates remain reachable and the business list shows only the selected date's scoped records
-
 ### Requirement: Readable customer and employee business detail sections
-Archive cards SHALL retain the theme's white light-mode surface and associated business type colors with scoped filters. Mobile customer details SHALL display records directly and collapse only business filters. Existing button styles SHALL be reused. Permitted editors SHALL modify membership qualifications; included entitlement definitions SHALL be read-only in customer detail.
+Archive cards SHALL retain the theme's white light-mode surface without business navigation. Mobile customer details SHALL show grouped module rows and display records directly within their modules. Existing button styles SHALL be reused. Permitted editors SHALL modify membership qualifications; included entitlement definitions SHALL be read-only in customer detail.
 #### Scenario: Direct detail browsing
 - **WHEN** a mobile user opens customer detail
-- **THEN** contacts, memberships, entitlements and service records remain directly visible; the triangle business filter action expands/collapses only filter controls without clearing conditions
+- **THEN** contacts, memberships, entitlements and service records are accessible from their module rows; business navigation is absent
 #### Scenario: Permission-limited detail
 - **WHEN** a reader cannot manage the customer or see a related task
 - **THEN** no action or filter option exposes that protected capability or task
@@ -124,7 +134,7 @@ Customer creation and membership modification SHALL select qualifications with e
 - **THEN** every enabled entitlement belonging to it is assigned exactly once
 
 ### Requirement: Direct dropdown editing and reusable relationship selection
-Mobile customer type, membership, business type, status and service-entry entitlement fields SHALL open anchored dropdowns. Customer membership forms SHALL show included entitlements read-only. Relationship selectors SHALL retain full-page existing search/filter controls and styling, and business/customer filters and editors SHALL reuse the same personnel picker.
+Mobile customer type, membership, status and service-entry entitlement fields SHALL open anchored dropdowns. Customer membership forms SHALL show included entitlements read-only. Relationship selectors SHALL retain full-page existing search/filter controls and styling, and customer filters and editors SHALL reuse the same personnel picker.
 #### Scenario: Membership field change
 - **WHEN** the user chooses a qualification in a customer form
 - **THEN** all its corresponding included entitlements are displayed without individual assignment controls, and changes remain in the form until saved
@@ -133,7 +143,7 @@ Mobile customer type, membership, business type, status and service-entry entitl
 - **THEN** customer type/owner or task time/assignee/status/tag filters apply within existing visibility; cancelling preserves the original selection
 
 ### Requirement: Clickable factual service records
-Mobile service delivery records SHALL remain directly visible and clickable to a scoped detail containing related customer and authorized business links.
+Mobile service delivery records SHALL remain directly visible in the service module and clickable to a scoped detail containing related customer without business links.
 #### Scenario: Service navigation
 - **WHEN** a permitted user opens a service record
 - **THEN** the service and its permitted related links are readable, without granting hidden customer or business access
@@ -163,7 +173,7 @@ Company month/week/day controls SHALL explicitly display the complete Chinese la
 Mobile and administrator interfaces SHALL use reusable primary, secondary and text action styles and consistent record typography and spacing. Clickable records SHALL show a navigation affordance and interaction feedback; read-only records SHALL NOT expose empty click handlers, navigation arrows or button semantics.
 #### Scenario: Read-only membership alongside service links
 - **WHEN** customer details show memberships, included entitlements and actual service records
-- **THEN** all remain directly visible, memberships and entitlements are static records, and authorized service links retain their arrow, feedback and destination
+- **THEN** all remain directly visible inside the respective modules, memberships and entitlements are static records, and authorized service links retain their arrow, feedback and destination
 
 ### Requirement: Complete Chinese CRM navigation
 Visible controls and state labels SHALL use Chinese. CRM tabs SHALL avoid unnecessary horizontal scrolling when labels fit; narrow administrator layouts SHALL wrap labels without hiding tabs behind navigation arrows.
@@ -200,3 +210,144 @@ When company view tabs and entry actions share one row, the header SHALL reserve
 #### Scenario: Whole-page repeated layout
 - **WHEN** the company page is measured at narrow, wide and narrow widths on the same view instance
 - **THEN** tab bounds stay positive inside the page, complete Chinese labels remain present, and both entry actions retain their original navigation
+
+### Requirement: Queryable callback records
+Completing a scheduled follow-up SHALL atomically close the plan and create one linked, separately queryable follow-up with its actual time, author, channel, content and optional outcome. Existing permissions, history and attachments SHALL be preserved.
+#### Scenario: Review a callback
+- **WHEN** an authorized author saves a completed callback
+- **THEN** authorized readers can find it by its actual date, author and channel in the customer timeline without losing the original content
+#### Scenario: Failed or repeated completion
+- **WHEN** the submission is unauthorized, invalid, stale or already completed
+- **THEN** no additional record is saved and the plan remains unchanged
+
+### Requirement: Grouped Android customer archive
+The Android customer header SHALL show savings below latest contact, keeping zero distinct from unknown. Only authorized contact management and dial shortcuts SHALL remain. Grouped summary rows SHALL replace section buttons and recent to-dos. The follow-up entry SHALL show the visible record count in the same format as services, including zero, without a content preview. Follow-up and service pages SHALL present dated records with counts and an authorized top-right add action. The task page SHALL offer authorized existing and new task links at top right.
+#### Scenario: Narrow layout
+- **WHEN** long labels or large fonts need more space
+- **THEN** summaries and actions wrap without overlapping, and existing module content and navigation remain available
+#### Scenario: Customer profile label
+- **WHEN** the archive opens with or without contact access
+- **THEN** the 客户资料 row SHALL show only its label and navigation arrow, without notes or permission text, and the same access rules apply inside the profile
+#### Scenario: Profile and enterprise contacts
+- **WHEN** an authorized user opens an enterprise customer
+- **THEN** separate 客户资料 and 企业联系人 rows lead to existing details, with editing and contact creation subject to their original permissions
+#### Scenario: Membership qualifications
+- **WHEN** a customer detail opens
+- **THEN** one 会员资格 row opens qualifications, corresponding entitlements and 商城会员 together, preserving modification, linking, banquet history and service records
+#### Scenario: Excel orders
+- **WHEN** a user opens orders
+- **THEN** founders can read all orders for that customer and other users see only authorized Excel imports, with contact restrictions applied and missing permission distinct from no orders
+
+#### Scenario: Reimport a linked Excel workbook
+- **WHEN** the administrator imports a workbook again with unchanged customer, member and order identities
+- **THEN** each uniquely matched customer retains the same orders and savings without duplicate rows or replacing an existing membership, and unmatched identities remain available for review
+
+#### Scenario: Existing member identity differs
+- **WHEN** a customer already has a different mall member or identification is ambiguous
+- **THEN** the import records the row for review without replacing that binding or assigning the order to that customer
+#### Scenario: Follow-up count in the customer archive
+- **WHEN** a customer has one follow-up and one callback and the user returns after deleting one of them
+- **THEN** the entry changes from 2 条 to 1 条, shows 0 条 after both are deleted, and still opens the follow-up list
+
+### Requirement: Pending callbacks and optional follow-up files
+The main filter row SHALL offer only 全部客户, 我的客户, 今日跟进 and 待回访. Selecting a pending customer SHALL present a bottom menu for the corresponding reminder. The full write action SHALL accept optional attachments and an optional new reminder, retaining author, history and revision checks.
+#### Scenario: Complete and record
+- **WHEN** the author chooses 完成回访并记录 and saves a follow-up without another reminder
+- **THEN** one actual follow-up is linked to the original plan and that plan leaves the pending list
+#### Scenario: Multiple reminders or cancellation
+- **WHEN** more than one plan exists or an author cancels a reminder
+- **THEN** each plan is individually selectable and only the selected reminder is removed after confirmation, preserving history
+#### Scenario: Invalid attachment
+- **WHEN** any file in the follow-up submission is invalid
+- **THEN** the submission rolls back without closing the plan or saving partial data and contract upload rules are unchanged
+
+### Requirement: Direct customer collaborator selection
+The Android customer collaborator editor SHALL immediately show departments and directly selectable personnel without a department. Opening a department SHALL list its members without an intervening team selector. Save SHALL remain visible outside the scrolling list at every level. Selection SHALL exclude the primary owner and persist across navigation and search within the authorized directory.
+#### Scenario: Mixed department assignments
+- **WHEN** an editor opens the customer collaborator screen
+- **THEN** departments and unassigned people are directly accessible and existing collaborators are selected
+#### Scenario: No departments
+- **WHEN** no eligible person belongs to a department
+- **THEN** eligible people appear directly without an artificial department
+#### Scenario: Saving from a department
+- **WHEN** the editor selects members in multiple departments and saves from the last one
+- **THEN** the editor submits the whole selection with the customer revision in one request, and retains the selection on failure
+
+### Requirement: Administrator web customer management
+Web login SHALL require an administrator. The web customer area SHALL provide founder-equivalent customer management, order access without Excel export, and the only mall workbook import entry. Administrators SHALL be able to inspect each batch and review unmatched rows. Android founders SHALL have access to all customer orders. Only founders and administrators SHALL be able to archive customers with a current revision and audit trail.
+#### Scenario: Restricted channels
+- **WHEN** a non-administrator tries web login or a founder tries workbook import
+- **THEN** access is denied and the existing app session is preserved
+#### Scenario: Archive a customer
+- **WHEN** a manager confirms deletion with the current revision
+- **THEN** the customer disappears from live lists and direct access, historical data is retained, and stale or unauthorized deletion fails
+
+#### Scenario: No web export
+- **WHEN** an administrator uses the web customer module or requests an export directly
+- **THEN** no export action is offered and direct export is denied, while mall import, batch review and order viewing remain available
+
+### Requirement: Retire business entry points
+Android and web SHALL expose no business calendar, module, authorization entry, type management or business relationship controls. Prior business history SHALL remain intact.
+#### Scenario: Edit an existing task
+- **WHEN** a task with prior business links is edited
+- **THEN** no business controls are offered and no business changes are submitted
+
+### Requirement: Optional follow-up dates and birthday countdowns
+Android follow-up forms SHALL save from the top right, present date-only reminders and accept a reminder with no next action. Customer cards SHALL append the registered birthday with its calendar and days remaining only within the next fifteen days including today.
+#### Scenario: Independent reminder
+- **WHEN** a user chooses only a reminder day
+- **THEN** no time picker appears and saving does not require next-action text
+#### Scenario: Birthday boundaries
+- **WHEN** the recorded lunar or solar birthday is today or up to fifteen days away in Shanghai
+- **THEN** the card shows the original date and correct countdown at the bottom, with no reminder for hidden or more distant birthdays
+
+### Requirement: Enterprise contact creation and correction
+Android and web SHALL support optional, multiple contacts directly in enterprise creation and allow authorized users to edit the name, title, phone and email of existing contacts. The contact identifier and existing follow-up references SHALL be preserved.
+#### Scenario: Create together
+- **WHEN** an enterprise customer and contacts are submitted
+- **THEN** all are saved together or all rolled back on invalid input, and empty draft rows do not create contacts
+#### Scenario: Personal customer
+- **WHEN** the form is switched to a personal customer
+- **THEN** contact drafts are omitted and the server rejects attempts to attach enterprise contacts to a personal customer
+#### Scenario: Correct a contact
+- **WHEN** an editor with contact access saves an existing enterprise contact
+- **THEN** the original contact is updated in place and subsequent follow-up choices reflect the change
+#### Scenario: Invalid edit
+- **WHEN** the customer is archived, the revision is stale, the contact belongs to another customer or the user lacks either permission
+- **THEN** no contact is modified
+
+### Requirement: Consistent follow-up record management
+Android and web SHALL use the same record layout for follow-ups and callbacks within each client. The only management actions SHALL be 修改跟进 and 删除 for authors with current write access. Android SHALL open the full follow-up editor from both completion paths.
+#### Scenario: Complete a reminder
+- **WHEN** the author chooses 完成回访 beside an open reminder or 完成回访并记录 in 待回访
+- **THEN** the same full editor opens with the plan reference, optional attachments and optional new reminder, and cancellation leaves the plan open
+#### Scenario: Delete one record
+- **WHEN** an authorized author confirms deletion of a current revision
+- **THEN** only that record disappears from views, statistics, file access and pending reminders while audit history, related records, independent customer tasks and closed status survive
+#### Scenario: Protected records
+- **WHEN** a different author, stale revision or wrong customer is submitted
+- **THEN** the change is rejected without altering any record
+
+### Requirement: Follow-ups independent of tasks
+Follow-up and callback forms and records SHALL omit task association. Their write endpoints SHALL reject task references and task drafts.
+#### Scenario: No task coupling
+- **WHEN** a client submits an existing task or a new task through follow-up or callback saving
+- **THEN** no record, reminder state or task changes and the standalone customer task module remains available
+
+### Requirement: Editable callback content from the selected plan
+Android and web SHALL initialize callback content once from the selected plan's next action. The author SHALL be able to edit the draft before saving.
+#### Scenario: Complete a planned callback
+- **WHEN** a user opens a callback editor from a reminder or the timeline
+- **THEN** the original next action appears as the editable content, the new reminder and next action are empty, and saving uses the author's final content
+#### Scenario: No action or ordinary edit
+- **WHEN** the selected plan has no next action
+- **THEN** callback content starts empty, and editing an existing follow-up still uses its own saved content
+
+### Requirement: Lunar selection exclusive to customer birthdays
+Only customer birthday entry SHALL offer lunar selection. All other date pickers SHALL open with civil dates regardless of earlier lunar display preferences.
+#### Scenario: Switch from birthday to a regular date field
+- **WHEN** a user has enabled the lunar display for a customer birthday and opens a follow-up, task, filter or other non-birthday date picker
+- **THEN** no lunar switch is offered and the civil date remains selected
+#### Scenario: Birthday entry
+- **WHEN** a user edits a customer birthday
+- **THEN** the existing lunar option, saved calendar type and birthday reminders remain available

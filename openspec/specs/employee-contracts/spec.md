@@ -21,6 +21,16 @@ Active founders SHALL read all employee contracts and attachments. Other roles S
 - **WHEN** an active founder requests any employee contract list, detail or attachment
 - **THEN** it is readable, while editing remains denied without explicit edit permission
 
+### Requirement: Structured compensation details
+Contracts SHALL store optional numeric compensation amount, three-letter currency code, payment period and tax basis separately while preserving legacy compensation text. Existing free text SHALL NOT be guessed into structured values.
+#### Scenario: Read a legacy contract
+- **WHEN** a contract has only the original compensation description
+- **THEN** the description remains readable and the structured fields remain empty
+
+#### Scenario: Validate a compensation amount
+- **WHEN** an authorized editor enters a compensation amount
+- **THEN** it is stored as a nonnegative numeric value with at most two decimal places and requires a three-letter currency code
+
 ### Requirement: Canonical employee directory
 Employee lists and details SHALL reuse existing account identity, employee number and normalized organization roles. All approved active business employees SHALL appear in the directory and its total; the system administrator SHALL be excluded from company employee counts and collaboration options. Filtering SHALL operate on normalized roles and organization, without expanding private profile or contract permissions.
 #### Scenario: Legacy founder department

@@ -1,9 +1,7 @@
 const TOKEN_KEY = 'pandora_token'
 const USER_KEY = 'pandora_user'
-const webRoles = new Set(['ADMIN', 'FOUNDER', 'DEPT_HEAD', 'TEAM_LEADER', 'EMPLOYEE'])
-
 export function isWebRole(role) {
-  return webRoles.has(role)
+  return role === 'ADMIN'
 }
 
 export function getToken() {

@@ -6,7 +6,6 @@
     <string name="cf_edit">修改跟进</string>
     <string name="cf_author">跟进员工　%1$s</string>
     <string name="cf_current">当前登录员工</string>
-    <string name="cf_saved_pending">跟进已保存，%1$d 项新任务待审核，通过后自动关联。</string>
     <string name="cf_when">跟进时间</string>
     <string name="cf_channel">跟进方式</string>
     <string name="cf_body">跟进内容</string>
@@ -15,7 +14,7 @@
     <string name="cf_action">下次跟进事项</string>
 
 
-    <string name="cf_plan_error">请同时填写下次跟进时间和事项，计划时间须晚于本次跟进</string>
+    <string name="cf_plan_error">回访日期不能早于本次跟进日期</string>
     <string name="cf_time_error">实际跟进时间不能晚于当前时间</string>
     <string name="cf_clear">清除</string>
     <string name="cf_contact">本次联系人</string>
@@ -26,27 +25,39 @@
     <string name="cf_no_dial">当前设备没有可用的拨号应用</string>
     <string name="cf_finish">完成回访</string>
     <string name="cf_finished">回访已完成</string>
-    <string name="cf_complete_prompt">确认已完成“%1$s”？这将结束本次提醒。可另写跟进记录沟通结果。</string>
-    <string name="cf_history">修改历史</string>
+    <string name="cf_callback_plan">原计划　%1$s　%2$s</string>
+    <string name="cf_callback_save">保存回访</string>
+    <string name="cf_callback_saved">回访已保存，可在客户跟进记录中查看</string>
+    <string name="cf_original_plan">原回访计划</string>
+    <string name="cf_callback_when">实际回访时间</string>
+    <string name="cf_callback_channel">回访方式</string>
+    <string name="cf_callback_content">回访内容</string>
+    <string name="cf_callback_outcome">回访结果（选填）</string>
+    <string name="cf_record_title">%1$s · %2$s</string>
+    <string name="cf_callback_record">回访记录</string>
+    <string name="cf_delete_record">删除记录</string>
+    <string name="cf_delete_confirm">确定删除 %1$s 的记录？其他跟进和回访记录会保留。</string>
+    <string name="cf_delete_plan_confirm">确定删除 %1$s 的记录？该条待回访提醒也会移除。</string>
+    <string name="cf_deleted">记录已删除</string>
+    <string name="cf_callback_help">填写本次实际沟通情况，保存后将结束原计划并保留回访记录。</string>
     <string name="cf_updated">修改时间</string>
-    <string name="cf_version">版本 %1$d</string>
-    <string name="cf_linked">查看任务「%1$s」</string>
-    <string name="cf_pending">关联任务待审核</string>
-    <string name="cf_rejected">关联任务申请已退回</string>
     <string name="cf_attach">添加附件</string>
-    <string name="cf_saved_attach">保存后可在本条跟进下添加图片或 PDF 附件。</string>
+    <string name="cf_saved_attach">可选 JPG、PNG、Word、PDF 或 PDG，每次提交合计不超过 5 MB。</string>
     <string name="cf_details">资料</string>
     <string name="cf_overview">概览</string>
     <string name="cf_member">会员</string>
     <string name="cf_tasks">任务</string>
     <string name="cf_timeline">跟进</string>
-    <string name="cf_delivery">服务履约记录</string>
+    <string name="cf_delivery">服务履行记录</string>
     <string name="cf_recorded">登记员工</string>
     <string name="cf_created">建档时间</string>
     <string name="cf_creator">建档人员</string>
     <string name="cf_wechat">微信号</string>
     <string name="cf_city">所在城市</string>
     <string name="cf_birthday">生日</string>
+    <string name="cf_birthday_calendar">生日历法</string>
+    <string name="cf_gregorian">阳历</string>
+    <string name="cf_lunar">农历</string>
     <string name="cf_referrer">推荐人</string>
     <string name="cf_company">所属企业</string>
     <string name="cf_preferences">联系与服务偏好</string>
@@ -112,9 +123,6 @@
     <string name="cf_date_error">请填写真实的宴请日期，日期不能晚于今天</string>
     <string name="cf_task_people">执行人员</string>
     <string name="cf_deadline">截止时间</string>
-    <string name="cf_origin">任务来源</string>
-    <string name="cf_follow_origin">客户跟进</string>
-    <string name="cf_manual_origin">客户档案</string>
     <string name="cf_todo">近期待办</string>
     <string name="cf_open_count">%1$d 项进行中任务</string>
     <string name="cf_next_plan">%1$s　%2$s</string>
@@ -125,8 +133,6 @@
 
     <string name="cf_no_matches">没有符合条件的跟进记录</string>
     <string name="cf_contact_help">请勿在跟进正文中填写手机号、地址等受限资料。</string>
-    <string name="cf_task_help">可选择一项已有任务或准备一项新任务。保存跟进时提交新任务申请。</string>
-    <string name="cf_task_one">每条跟进只能关联一项已有任务或一项新任务</string>
     <string name="cf_update_required">服务器需更新后才能使用跟进功能</string>
 
 

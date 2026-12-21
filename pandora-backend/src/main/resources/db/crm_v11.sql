@@ -1,0 +1,1 @@
+ALTER TABLE crm_customers ADD COLUMN birthday_calendar VARCHAR(16) NOT NULL DEFAULT 'GREGORIAN';

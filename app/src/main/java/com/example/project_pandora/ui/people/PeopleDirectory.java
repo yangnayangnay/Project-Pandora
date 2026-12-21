@@ -69,6 +69,17 @@ public final class PeopleDirectory {
         private Department(long id, String key, String name) { this.id = id; this.key = key; this.name = name; }
     }
 
+    static List<Map<String, Object>> rootPeople(List<Map<String, Object>> people, boolean includeUnassigned) {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (var person : people) {
+            if (!isMobilePerson(person)) continue;
+            if (isFounder(person) || (includeUnassigned && text(person, "department_name").isEmpty()))
+                rows.add(person);
+        }
+        rows.sort(Comparator.comparing(PeopleDirectory::name));
+        return rows;
+    }
+
     public static List<Department> departments(List<Map<String, Object>> people) {
         Map<String, Department> grouped = new LinkedHashMap<>();
         for (Map<String, Object> person : people) {

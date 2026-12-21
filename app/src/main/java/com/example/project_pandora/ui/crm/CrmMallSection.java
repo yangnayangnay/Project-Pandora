@@ -35,6 +35,7 @@ final class CrmMallSection {
         var fields = new LinkedHashMap<String,String>();
         String unknown = screen.getString(R.string.crm_unregistered);
         fields.put(screen.getString(R.string.crm_mall_expiry),Objects.toString(member.get("ends_on"),unknown));
+        if(member.get("activity_count")!=null)fields.put(screen.getString(R.string.crm_mall_activity_count),Objects.toString(member.get("activity_count"),unknown));
         String saved = CrmData.mallSavings(member.get("saved_amount"));
         fields.put(screen.getString(R.string.crm_mall_savings),saved.isEmpty() ? unknown :
                 screen.getString(R.string.crm_mall_yuan,saved));

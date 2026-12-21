@@ -118,10 +118,12 @@ class AuthLoginPolicyTest {
 
     @ParameterizedTest
     @CsvSource({"FOUNDER,2", "DEPT_HEAD,3", "TEAM_LEADER,4", "EMPLOYEE,5"})
-    void approvedBusinessRolesCanLoginFromWebWithTheirOriginalRoles(String role, long userId) {
-        Map<String, Object> data = successData("login" + userId, "WEB");
-        assertEquals(role, userRole(data));
-        assertEquals(data.get("token"), sessions.get(userId));
+    void nonAdministratorsCannotUseWebAndKeepTheirAppSession(String role,long userId) {
+        var app=successData("login"+userId,"APP");
+        assertEquals(role,userRole(app));
+        rejected("login"+userId,"WEB",ErrorCode.FORBIDDEN);
+        rejected("login"+userId,null,ErrorCode.FORBIDDEN);
+        assertEquals(app.get("token"),sessions.get(userId));
     }
 
     @Test
