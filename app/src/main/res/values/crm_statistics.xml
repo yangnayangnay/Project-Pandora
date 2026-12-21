@@ -1,0 +1,11 @@
+<resources>
+    <string name="crm_statistics_customers">客户总数</string>
+    <string name="crm_statistics_followups">跟进记录数</string>
+    <string name="crm_statistics_followup_status">跟进状态</string>
+    <string name="crm_statistics_membership_status">会员情况</string>
+    <string name="crm_statistics_service_outcomes">服务结果</string>
+    <string name="crm_statistics_customer_count">%1$d 位</string>
+    <string name="crm_statistics_scope">按当前搜索、客户类型及对接人员条件统计</string>
+    <string name="crm_statistics_overlap">各分类可能包含同一位客户，数量不相加。</string>
+    <string name="crm_statistics_close">关闭</string>
+</resources>

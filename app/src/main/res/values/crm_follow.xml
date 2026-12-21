@@ -98,7 +98,7 @@
     <string name="cf_totals">当前范围共 %1$d 位客户，%2$d 条跟进记录</string>
     <string name="cf_stat_count">%1$s　%2$d 位</string>
     <string name="cf_stat_staff">%1$s　%2$d 次跟进</string>
-    <string name="cf_stat_note">点选项目查看客户。按明确登记的跟进结果统计续费和活动参与客户，按会员状态统计宴请使用。</string>
+    <string name="cf_stat_note">按当前搜索、客户类型及对接人员条件统计，不受客户范围与跟进状态下拉选项限制。续费和活动参与按已登记的跟进结果统计，宴请使用按会员状态统计。分类可能重叠，不能相加作为客户总数；会员临期和长期未跟进按30天判断。</string>
     <string name="cf_overdue">已逾期　%1$s</string>
     <string name="cf_due">今日　%1$s</string>
     <string name="cf_valid">有效至 %1$s</string>

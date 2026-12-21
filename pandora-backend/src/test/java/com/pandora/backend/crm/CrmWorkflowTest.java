@@ -20,6 +20,20 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class CrmWorkflowTest {
+    @Test void pickerBirthdayBasisPersistsWithoutRewritingLegacyLunarValues(){
+        var created=tx.execute(t->crm.saveCustomer(2,null,Map.of("name","农历客户","kind","PERSON",
+                "birthday","2024-04-08","birthday_calendar","LUNAR","birthday_basis","SOLAR")));
+        long id=((Number)created.get("id")).longValue();
+        assertEquals("LUNAR",crm.customer(2,id).get("birthday_calendar"));
+        assertEquals("SOLAR",crm.customer(2,id).get("birthday_basis"));
+        assertEquals(java.time.LocalDate.of(2024,4,8),db.queryForObject("SELECT birthday FROM crm_customers WHERE id=?",java.time.LocalDate.class,id));
+        long legacy=((Number)tx.execute(t->crm.saveCustomer(2,null,Map.of("name","历史生日","kind","PERSON",
+                "birthday","1990-01-01","birthday_calendar","LUNAR"))).get("id")).longValue();
+        assertEquals("CALENDAR",crm.customer(2,legacy).get("birthday_basis"));
+        migration.afterPropertiesSet();
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM crm_migrations WHERE version=16",Integer.class));
+        assertEquals("CALENDAR",crm.customer(2,legacy).get("birthday_basis"));
+    }
     JdbcTemplate db; CrmAccess access;CrmService crm;CrmAttachments files;TransactionTemplate tx;CrmMigration migration;
     @TempDir Path temporary;
     @BeforeEach void setup(){
@@ -313,7 +327,7 @@ class CrmWorkflowTest {
     @Test void additiveMigrationIsRepeatableAndPreservesPersonnelPasswordsAndHistoricalWork(){
         db.update("INSERT INTO tasks(id,name,status,assignee_id,dispatcher_id) VALUES(100,'旧任务','IN_PROGRESS',2,4)");
         migration.afterPropertiesSet();new ResourceDatabasePopulator(new FileSystemResource("src/main/resources/db/crm_v1.sql")).execute(db.getDataSource());
-        assertEquals("keep-a",db.queryForObject("SELECT password_hash FROM users WHERE id=2",String.class));assertEquals("旧任务",db.queryForObject("SELECT name FROM tasks WHERE id=100",String.class));assertEquals(15,db.queryForObject("SELECT COUNT(*) FROM crm_migrations",Integer.class));
+        assertEquals("keep-a",db.queryForObject("SELECT password_hash FROM users WHERE id=2",String.class));assertEquals("旧任务",db.queryForObject("SELECT name FROM tasks WHERE id=100",String.class));assertEquals(16,db.queryForObject("SELECT COUNT(*) FROM crm_migrations",Integer.class));
     }
     @Test void customerManagersReadContactsWhileEmployeesStillNeedScopedGrants(){
         long id=customer(2,"甲企业");

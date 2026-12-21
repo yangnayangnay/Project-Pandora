@@ -29,14 +29,13 @@ public class CrmActivity extends CrmScreen {
     @Override protected void onCreate(Bundle state){super.onCreate(state);
         if(getIntent().getBooleanExtra("selectBusinesses",false)){finish();return;}
         boolean personnel=getIntent().getBooleanExtra("personnelArchives",false);
-        kind=personnel?"employees":"customers";
+        kind=personnel?"contracts":"customers";
         toolbar.setTitle(personnel?R.string.crm_personnel_archives:R.string.crm_customers);
         long[] assignees=getIntent().getLongArrayExtra("taskAssigneeIds");if(assignees!=null)for(long person:assignees)taskAssignees.add(person);
         selecting=getIntent().getBooleanExtra("selectBusinesses",false)||getIntent().getBooleanExtra("selectCustomers",false);if(selecting){kind=getIntent().getBooleanExtra("selectCustomers",false)?"customers":"businesses";long[] selected=getIntent().getLongArrayExtra(kind.equals("customers")?"selectedIds":"selectedBusinessIds");if(selected!=null)for(long id:selected)selectedBusinessIds.add(id);}
         if(state!=null && !selecting && personnel && "contracts".equals(state.getString("kind")))kind="contracts";
         boolean restore=state!=null && kind.equals(state.getString("kind",kind));
         if(restore){long[] previous=state.getLongArray("selectedBusinessIds");if(previous!=null){selectedBusinessIds.clear();for(long id:previous)selectedBusinessIds.add(id);}sortByName=state.getBoolean("sortByName");type=state.getString("type","");role=state.getString("role","");department=state.getString("department","");team=state.getString("team","");}
-        if(personnel&&!selecting)showPersonnelTabs();
         if (!personnel && !selecting) {
             customerIndex = new CrmCustomerIndex(this,this::jumpToCustomerGroup,this::positionCustomerIndex);
             var indexParams = new FrameLayout.LayoutParams(dp(36),-2,
@@ -77,33 +76,15 @@ public class CrmActivity extends CrmScreen {
         roleAction=secondary(R.string.crm_all_roles,this::chooseRole);options.addView(roleAction);
         departmentAction=secondary(R.string.crm_all_departments,()->chooseOrganization(false));options.addView(departmentAction);
         teamAction=secondary(R.string.crm_all_teams,()->chooseOrganization(true));options.addView(teamAction);
-        options.addView(textAction(R.string.crm_reset,()->{query.setText("");sortByName=false;clearFilters();updateFilters();load();}));
+        MaterialButton reset=button(R.string.crm_reset,()->{query.setText("");sortByName=false;clearFilters();updateFilters();load();});
         relationshipFilters=new CrmRelationshipFilters(this,()->{clearReadingPosition();updateFilters();load();});filterPanel.addView(relationshipFilters,new LinearLayout.LayoutParams(-1,-2));if(restore)relationshipFilters.restore(state);
-        if(customerIndex!=null)archiveFilters=new CrmArchiveFilters(this,filterPanel,state,()->{
+        if(customerIndex!=null)archiveFilters=new CrmArchiveFilters(this,filterPanel,state,reset,()->{
             clearReadingPosition();updateFilters();load();
         });
+        if(archiveFilters==null)filterPanel.addView(reset);
         resultCount=new TextView(this);resultCount.setTextAppearance(R.style.TextAppearance_Pandora_BodySmall);resultCount.setTextColor(androidx.core.content.ContextCompat.getColor(this,R.color.color_text_secondary));resultCount.setPadding(0,dp(8),0,dp(12));resultCount.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);controls.addView(resultCount);
         filterPanel.setVisibility(restore&&state.getBoolean("expanded",false)?View.VISIBLE:View.GONE);updateFilters();
         query.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){clearReadingPosition();sortAction.setEnabled(false);updateFilters();searchHandler.removeCallbacks(searchTask);generation++;listing.set(null);if(initialized)searchHandler.postDelayed(searchTask,350);}public void afterTextChanged(android.text.Editable e){}});
-    }
-    private void showPersonnelTabs(){
-        TabLayout tabs=(TabLayout)getLayoutInflater().inflate(R.layout.view_crm_tabs,controls,false);
-        tabs.addTab(tabs.newTab().setText(R.string.crm_employees).setCustomView(R.layout.view_record_tab)
-                .setTag("employees"),kind.equals("employees"));
-        tabs.addTab(tabs.newTab().setText(R.string.crm_contracts).setCustomView(R.layout.view_record_tab)
-                .setTag("contracts"),kind.equals("contracts"));
-        controls.addView(tabs);
-        tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener(){
-            @Override public void onTabSelected(TabLayout.Tab tab){
-                kind=tab.getTag().toString();
-                clearFilters();
-                query.setText("");
-                updateFilters();
-                load();
-            }
-            @Override public void onTabUnselected(TabLayout.Tab tab){}
-            @Override public void onTabReselected(TabLayout.Tab tab){}
-        });
     }
     private void clearFilters(){clearReadingPosition();if(archiveFilters!=null)archiveFilters.reset();if(relationshipFilters!=null)relationshipFilters.clear();type="";role="";department="";team="";}
     @Override protected void onResume(){super.onResume();if(!isFinishing())initialize();}
@@ -207,7 +188,7 @@ public class CrmActivity extends CrmScreen {
                         int current=generation;
                         listing.set(call(api.get("crm/customers/"+id),raw->{
                             if(current==generation&&archiveFilters.pending()&&!isFinishing()&&!isDestroyed())
-                                new CrmCallbackMenu(this,CrmData.map(raw),this::load).show(archiveFilters.staff());
+                                new CrmCallbackMenu(this,CrmData.map(raw),this::load).show(0);
                         }));
                     }else startActivity(new android.content.Intent(this,CrmDetailActivity.class)
                             .putExtra("kind","customers").putExtra("id",id)

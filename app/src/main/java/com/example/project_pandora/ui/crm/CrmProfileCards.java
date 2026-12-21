@@ -65,7 +65,7 @@ final class CrmProfileCards {
         int remaining=birthdayCountdown(row,now.toLocalDate());
         if(remaining>=0){
             String calendar=context.getString("LUNAR".equals(row.get("birthday_calendar"))?R.string.cf_lunar:R.string.cf_gregorian);
-            String birthday=CrmData.text(row.get("birthday"));
+            String birthday=CrmBirthdayDates.display(row);
             fields.put(context.getString(R.string.ca_birthday),remaining==0
                     ?context.getString(R.string.ca_birthday_today,calendar,birthday)
                     :context.getString(R.string.ca_birthday_soon,calendar,birthday,remaining));

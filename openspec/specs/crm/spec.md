@@ -3,9 +3,7 @@
 ## Purpose
 
 维护个人和企业客户、订单、会员资格与权益履约。网页管理员与安卓创始人管理全部客户，其他人员按原授权访问。两端移除业务功能入口并保留历史关系，任务与合同仍按独立权限控制。
-
 ## Requirements
-
 ### Requirement: Customer and business records
 The system SHALL maintain personal/enterprise customer records separately from employee accounts, with enterprise contacts, source identifiers and an optional responsible employee. Customer creator and responsible employee SHALL be recorded independently. A business SHALL support multiple customers, a lead employee and multiple participants. Related tasks SHALL retain their original authorization and state rules. Same-name customers SHALL NOT be automatically merged.
 #### Scenario: Atomic relationships
@@ -26,7 +24,7 @@ Administrators SHALL import mall member and order records from a workbook and re
 - **THEN** the member snapshot is updated and the order is updated by its external number without duplicate accumulation
 
 ### Requirement: Customer birthday calendar
-Customer birthdays SHALL record whether the entered date is Gregorian or lunar. Legacy birthdays SHALL default to Gregorian and both types SHALL be shown on customer details.
+Customer birthdays SHALL record the selected Gregorian or lunar calendar. New calendar-aware picker values SHALL retain their real date with an explicit SOLAR basis, while historical CALENDAR values retain their entered month and day. Saving, editing, details and birthday summaries SHALL preserve the chosen calendar without rewriting legacy dates.
 #### Scenario: Birthday calendar selection
 - **WHEN** a user records a customer birthday
 - **THEN** the selected calendar type is saved and shown with the date
@@ -182,7 +180,7 @@ Visible controls and state labels SHALL use Chinese. CRM tabs SHALL avoid unnece
 - **THEN** mobile labels use compact spacing to fit where possible, and administrator labels wrap with all sections still directly accessible in Chinese
 
 ### Requirement: Persistent automatic search and reusable filter controls
-CRM, log and task search SHALL remain accessible with collapsed filters. Filter toggles SHALL share triangle direction, active condition counts and state descriptions; reset SHALL use text emphasis. Text filtering SHALL update automatically, with debounce for remote requests, and selections SHALL update immediately. Returning from a related record SHALL preserve conditions and reading position; reset SHALL intentionally clear them.
+CRM, log and task search SHALL remain accessible with collapsed filters. Filter toggles SHALL share triangle direction, active condition counts and state descriptions; reset SHALL use text emphasis except the customer archive, where reset and statistics SHALL use the same filled action style. Text filtering SHALL update automatically, with debounce for remote requests, and selections SHALL update immediately. Returning from a related record SHALL preserve conditions and reading position; reset SHALL intentionally clear them.
 #### Scenario: Log input changes
 - **WHEN** a user types rapidly or changes the date range
 - **THEN** no separate search button is required and stale results cannot replace the latest matching query
@@ -221,7 +219,7 @@ Completing a scheduled follow-up SHALL atomically close the plan and create one 
 - **THEN** no additional record is saved and the plan remains unchanged
 
 ### Requirement: Grouped Android customer archive
-The Android customer header SHALL show savings below latest contact, keeping zero distinct from unknown. Only authorized contact management and dial shortcuts SHALL remain. Grouped summary rows SHALL replace section buttons and recent to-dos. The follow-up entry SHALL show the visible record count in the same format as services, including zero, without a content preview. Follow-up and service pages SHALL present dated records with counts and an authorized top-right add action. The task page SHALL offer authorized existing and new task links at top right.
+The Android customer header SHALL show savings below latest contact, keeping zero distinct from unknown. Only authorized contact management and dial shortcuts SHALL remain. Grouped summary rows SHALL replace section buttons and recent to-dos. The follow-up entry SHALL show the visible record count in the same format as services, including zero, without a content preview. Follow-up and service pages SHALL present dated records with counts and an authorized top-right add action. The task page SHALL offer authorized existing and new task links in an equal-width full-content action row without unused leading space; narrow screens SHALL reflow without clipping labels.
 #### Scenario: Narrow layout
 - **WHEN** long labels or large fonts need more space
 - **THEN** summaries and actions wrap without overlapping, and existing module content and navigation remain available
@@ -250,7 +248,7 @@ The Android customer header SHALL show savings below latest contact, keeping zer
 - **THEN** the entry changes from 2 条 to 1 条, shows 0 条 after both are deleted, and still opens the follow-up list
 
 ### Requirement: Pending callbacks and optional follow-up files
-The main filter row SHALL offer only 全部客户, 我的客户, 今日跟进 and 待回访. Selecting a pending customer SHALL present a bottom menu for the corresponding reminder. The full write action SHALL accept optional attachments and an optional new reminder, retaining author, history and revision checks.
+Customer range and follow-up status choices, including 全部客户, 我的客户, 今日跟进 and 待回访, SHALL appear once inside the collapsible filter panel without a separate shortcut row. Selecting a pending customer SHALL present a bottom menu for the corresponding reminder. The full write action SHALL accept optional attachments and an optional new reminder, retaining author, history and revision checks.
 #### Scenario: Complete and record
 - **WHEN** the author chooses 完成回访并记录 and saves a follow-up without another reminder
 - **THEN** one actual follow-up is linked to the original plan and that plan leaves the pending list
@@ -262,7 +260,7 @@ The main filter row SHALL offer only 全部客户, 我的客户, 今日跟进 an
 - **THEN** the submission rolls back without closing the plan or saving partial data and contract upload rules are unchanged
 
 ### Requirement: Direct customer collaborator selection
-The Android customer collaborator editor SHALL immediately show departments and directly selectable personnel without a department. Opening a department SHALL list its members without an intervening team selector. Save SHALL remain visible outside the scrolling list at every level. Selection SHALL exclude the primary owner and persist across navigation and search within the authorized directory.
+The Android customer collaborator editor SHALL immediately show departments and directly selectable personnel without a department. Opening a department SHALL list its members without an intervening team selector. Save SHALL remain visible outside the scrolling list at every level. The primary owner SHALL remain visible as a fixed responsible person, including when that person is the current user. The submitted collaborator IDs SHALL exclude the owner. Selection SHALL persist across navigation and search within the authorized directory.
 #### Scenario: Mixed department assignments
 - **WHEN** an editor opens the customer collaborator screen
 - **THEN** departments and unassigned people are directly accessible and existing collaborators are selected
@@ -351,3 +349,39 @@ Only customer birthday entry SHALL offer lunar selection. All other date pickers
 #### Scenario: Birthday entry
 - **WHEN** a user edits a customer birthday
 - **THEN** the existing lunar option, saved calendar type and birthday reminders remain available
+
+### Requirement: Consolidated customer archive controls
+The mobile customer archive SHALL expose customer range and follow-up status only inside its filter panel, retain customer-type, responsible-person, range/status and sorting conditions without author or custom-day controls and apply selections automatically. Responsible-person candidates SHALL include visible customer owners and collaborators independently of follow-up history. Reset and statistics SHALL share the existing filled button style and one equal-width action row.
+#### Scenario: Customer without follow-up
+- **WHEN** a visible customer has assigned responsible people but no follow-up
+- **THEN** its responsible people remain selectable and the filter does not widen customer access
+
+### Requirement: Correct customer editing and actions
+Customer forms SHALL place save after all fields and preserve birthday calendar choice across submission and editing. Collaborator management SHALL show the current employee, including an owner as a fixed responsible person without duplicating their collaborator assignment. Task relationship actions SHALL fill the available width equally. Timeline author and channel selectors SHALL use anchored dropdowns.
+#### Scenario: Birthday calendar round trip
+- **WHEN** a user confirms a lunar birthday and saves the customer
+- **THEN** detail and reopening the editor retain the selected lunar birthday and calendar, while ordinary date selection remains Gregorian
+#### Scenario: Fixed customer owner
+- **WHEN** the owner manages collaborators
+- **THEN** their own identity is visible and remains responsible after selecting, clearing or saving collaborators
+
+### Requirement: Customer filter controls without author or day settings
+The customer archive filter SHALL NOT expose 按跟进员工筛选 or 筛选天数. Restoring a prior screen SHALL discard those removed conditions. Existing inactivity and membership-expiry classifications SHALL use the established 30-day thresholds. Responsible-person filtering, statistics and timeline author/channel filtering SHALL remain available.
+#### Scenario: Restore old filters
+- **WHEN** a customer screen restores state containing a follow-up author and custom day limits
+- **THEN** neither hidden author filtering nor custom day limits apply, and no removed control is displayed
+
+### Requirement: Readable related-task timestamps
+The existing-task selector and draft-task cards SHALL format task timestamps through the shared local-date utility at minute precision, removing serialization separators, fractional seconds and timezone suffixes from visible labels while preserving their local-time meaning.
+#### Scenario: Offset timestamp
+- **WHEN** a task time arrives as an ISO timestamp with an offset and fractional seconds
+- **THEN** the card displays the corresponding local date and minute without raw T, fractional-second or offset markers
+
+### Requirement: Hierarchical customer statistics presentation
+The mobile customer statistics dialog SHALL retain its existing opening interaction and authorized source/counting rules. It SHALL emphasize customer total and follow-up record count above read-only detail groups for follow-up status, membership status and service outcomes. Every prior classification SHALL appear exactly once across totals and detail groups; overlapping classifications SHALL NOT be summed into a new total. The statistics button SHALL retain the shared filled style and equal-width placement beside reset, with a themed vector statistics icon.
+#### Scenario: Open statistics
+- **WHEN** a user opens customer statistics with current search, customer-type and responsible-person conditions
+- **THEN** the original scope and counts remain unchanged, including zero values, and each detail count appears with its label under the corresponding group
+#### Scenario: Narrow screen and large text
+- **WHEN** available width or enlarged text prevents side-by-side summaries
+- **THEN** the summary cards stack without hiding labels or digits, detail content scrolls and read-only values do not expose navigation actions

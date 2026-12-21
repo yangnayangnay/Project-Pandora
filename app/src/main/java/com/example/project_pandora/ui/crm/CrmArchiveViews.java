@@ -17,40 +17,6 @@ final class CrmArchiveViews {
     private static int dp(Context context,int value){
         return Math.round(context.getResources().getDisplayMetrics().density*value);
     }
-    /** Two pairs let all four shortcuts stay visible even at a large font scale. */
-    static final class FilterStrip extends LinearLayout {
-        private final int gap;
-        private int preferred;
-        FilterStrip(Context context){super(context);gap=dp(context,8);setBaselineAligned(false);}
-        void addFilter(TextView button){
-            if(getChildCount()==0)preferred=0;
-            preferred=Math.max(preferred,(int)Math.ceil(button.getPaint().measureText(button.getText().toString()))
-                    +button.getPaddingLeft()+button.getPaddingRight());
-            LinearLayout pair=getChildCount()==0?null:(LinearLayout)getChildAt(getChildCount()-1);
-            if(pair==null||pair.getChildCount()==2){
-                pair=new LinearLayout(getContext());
-                pair.setBaselineAligned(false);
-                addView(pair,new LayoutParams(0,-2,1));
-            }
-            var params=new LayoutParams(0,-2,1);
-            if(pair.getChildCount()>0)params.setMarginStart(gap);
-            pair.addView(button,params);
-        }
-        @Override protected void onMeasure(int widthSpec,int heightSpec){
-            boolean stacked=MeasureSpec.getSize(widthSpec)<4*preferred+3*gap;
-            setOrientation(stacked?VERTICAL:HORIZONTAL);
-            for(int i=0;i<getChildCount();i++){
-                var params=(LayoutParams)getChildAt(i).getLayoutParams();
-                params.width=stacked?LayoutParams.MATCH_PARENT:0;
-                params.weight=stacked?0:1;
-                params.topMargin=stacked&&i>0?gap:0;
-                params.setMarginStart(!stacked&&i>0?gap:0);
-                params.resolveLayoutDirection(getLayoutDirection());
-            }
-            super.onMeasure(widthSpec,heightSpec);
-        }
-    }
-
     static void endActions(LinearLayout parent,com.example.project_pandora.ui.widget.SpacedActionRow actions){
         // SpacedActionRow fills an AT_MOST spec. Bound it to its measured labels on wide screens.
         var container=new FrameLayout(parent.getContext()){

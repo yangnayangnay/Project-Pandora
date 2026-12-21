@@ -92,7 +92,7 @@ public class CrmService {
         if(r.get("created_by") instanceof Number creator)r.put("creator_name",db.queryForObject(
                 "SELECT COALESCE(NULLIF(TRIM(real_name),''),username) FROM users WHERE id=?",String.class,creator));
         if(!contact) for(String key:List.of("phone","email","address","notes","external_id",
-                "wechat","city","birthday","birthday_calendar","company","referrer","preferences")) r.remove(key);
+                "wechat","city","birthday","birthday_calendar","birthday_basis","company","referrer","preferences")) r.remove(key);
         r.put("can_edit",access.customer(actor,id,true) && contact);r.put("can_contact",contact);
         r.put("can_manage",access.customer(actor,id,true));
         boolean manager=CrmAccess.customerManager(access.role(actor));
@@ -138,7 +138,7 @@ public class CrmService {
 
     @Transactional public Map<String,Object> saveCustomer(long actor,Long id,Map<String,Object> data) {
         fields(data,"name","kind","phone","email","address","notes","owner_id","source","external_id","revision",
-                "acknowledge_duplicate","membership_selections","collaborator_ids","wechat","city","birthday","birthday_calendar",
+                "acknowledge_duplicate","membership_selections","collaborator_ids","wechat","city","birthday","birthday_calendar","birthday_basis",
                 "referrer","company","preferences","contacts");
         if(id!=null && data.containsKey("contacts")) throw invalid("请在企业联系人中单独修改联系人");
         if(id==null)access.role(actor);
@@ -174,8 +174,13 @@ public class CrmService {
             if(data.containsKey(key))v.put(key,text(data,key,key.equals("preferences")?500:120,false));
         if(data.containsKey("birthday")) {
             LocalDate birthday=date(data,"birthday",false);
-            if(birthday!=null&&!"LUNAR".equals(data.get("birthday_calendar"))&&birthday.isAfter(LocalDate.now(CrmFollowUps.ZONE)))throw invalid("生日不能晚于今天");
+            if(birthday!=null&&(!"LUNAR".equals(data.get("birthday_calendar"))||"SOLAR".equals(data.get("birthday_basis")))&&birthday.isAfter(LocalDate.now(CrmFollowUps.ZONE)))throw invalid("生日不能晚于今天");
             v.put("birthday",birthday);
+        }
+        if(data.containsKey("birthday_basis")){
+            String basis=text(data,"birthday_basis",16,true);
+            if(!Set.of("CALENDAR","SOLAR").contains(basis))throw invalid("生日日期基准无效");
+            v.put("birthday_basis",basis);
         }
         if(data.containsKey("birthday_calendar")) {
             String calendar=text(data,"birthday_calendar",16,false);

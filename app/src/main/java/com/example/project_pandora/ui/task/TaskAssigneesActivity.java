@@ -69,6 +69,7 @@ public final class TaskAssigneesActivity extends PandoraActivity {
         binding.peopleDirectory.showLoading(); binding.btnConfirmSelection.setEnabled(false);
         String scopedPeople = getIntent().getStringExtra("scopedPeople");
         if (scopedPeople != null) {
+            binding.peopleDirectory.useDirectDepartmentMembers();
             people.clear();
             for (var person : com.example.project_pandora.ui.crm.CrmData.rows(new com.google.gson.Gson().fromJson(scopedPeople,List.class))) {
                 person.put("real_name",com.example.project_pandora.ui.crm.CrmData.name(person));

@@ -89,7 +89,7 @@ public class CrmEditActivity extends CrmScreen {
                 save.setText(R.string.crm_save);
                 item.setActionView(save);
                 item.setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS);
-            }else controls.addView(save);
+            }else if(!kind.equals("customers")) controls.addView(save);
             render();
         }
         getOnBackPressedDispatcher().addCallback(this,new OnBackPressedCallback(true){public void handleOnBackPressed(){leave();}});
@@ -172,16 +172,21 @@ public class CrmEditActivity extends CrmScreen {
         if(followFiles!=null)followFiles.attach(()->{
             if(!saving)chooseAttachments.launch(new String[]{"*/*"});
         });
+        if(kind.equals("customers")){
+            if(save.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)save.getParent()).removeView(save);
+            var saveParams=new LinearLayout.LayoutParams(-1,-2);saveParams.topMargin=dp(16);body.addView(save,saveParams);
+        }
         rendering=false;updateChoices();
     }
     private void updateChoices(){
         if(contactEditor!=null)contactEditor.setVisibility("ENTERPRISE".equals(form.get("kind"))?View.VISIBLE:View.GONE);
-        for(var field:CrmForms.fields(kind))if(dropdowns.containsKey(field.key)){var options=fieldOptions(field);String value=CrmData.text(form.get(field.key));int label=CrmData.label(value);String display=label==0?value:getString(label);if(List.of("memberships","entitlements","contacts").contains(field.type))for(var option:options)if(CrmData.id(option.get("id"))==CrmData.id(form.get(field.key)))display=CrmData.name(option);var dropdown=dropdowns.get(field.key);dropdown.options(options,display,selected->{if("".equals(selected.get("id"))&&!field.key.equals("contact_id"))form.put(field.key,null);else form.put(field.key,selected.get("id"));if(field.key.equals("membership_id"))form.remove("entitlement_id");updateChoices();});if(field.type.equals("businessKind")){int fill=com.example.project_pandora.ui.task.TaskTagColors.color(this,CrmTypeStyles.index(CrmData.rows(meta.get("business_type_catalog")),value));dropdown.layout.setBoxBackgroundColor(fill);int foreground=com.example.project_pandora.ui.task.TaskTagColors.text(this,fill);dropdown.input.setTextColor(foreground);dropdown.layout.setDefaultHintTextColor(android.content.res.ColorStateList.valueOf(foreground));dropdown.layout.setEndIconTintList(android.content.res.ColorStateList.valueOf(foreground));}}
+        for(var field:CrmForms.fields(kind))if(dropdowns.containsKey(field.key)){var options=fieldOptions(field);String value=CrmData.text(form.get(field.key));int label=CrmData.label(value);String display=label==0?value:getString(label);for(var option:options)if(CrmData.text(option.get("id")).equals(value)||List.of("memberships","entitlements","contacts").contains(field.type)&&CrmData.id(option.get("id"))==CrmData.id(form.get(field.key)))display=CrmData.name(option);var dropdown=dropdowns.get(field.key);dropdown.options(options,display,selected->{if("".equals(selected.get("id"))&&!field.key.equals("contact_id"))form.put(field.key,null);else form.put(field.key,selected.get("id"));if(field.key.equals("membership_id"))form.remove("entitlement_id");updateChoices();});if(field.type.equals("businessKind")){int fill=com.example.project_pandora.ui.task.TaskTagColors.color(this,CrmTypeStyles.index(CrmData.rows(meta.get("business_type_catalog")),value));dropdown.layout.setBoxBackgroundColor(fill);int foreground=com.example.project_pandora.ui.task.TaskTagColors.text(this,fill);dropdown.input.setTextColor(foreground);dropdown.layout.setDefaultHintTextColor(android.content.res.ColorStateList.valueOf(foreground));dropdown.layout.setEndIconTintList(android.content.res.ColorStateList.valueOf(foreground));}}
         for(var field:CrmForms.fields(kind))if(choices.containsKey(field.key)){
         Object value=form.get(field.key);String display="";if(field.type.equals("datetime"))display=field.key.equals("next_at")?CrmArchive.reminderDate(value):CrmArchive.display(value);
         else if(field.type.equals("date")&&List.of("employees","contracts").contains(kind)&&CrmData.text(value).isEmpty())display=getString(R.string.crm_unregistered);
         else if(value instanceof List<?>)display=getString(R.string.crm_selected,((List<?>)value).size());
         else if(value!=null){display=value.toString();int label=CrmData.label(display);if(label!=0)display=getString(label);if(field.type.equals("person"))for(var person:CrmData.rows(meta.get("people")))if(CrmData.id(person.get("id"))==CrmData.id(value))display=CrmData.name(person);}
+        if(CrmForms.isCustomerBirthday(kind,field.key)&&!CrmData.text(value).isEmpty())display=getString(CrmBirthdayDates.lunar(form)?R.string.cf_lunar:R.string.cf_gregorian)+" "+CrmBirthdayDates.display(form);
         if(field.key.equals("task_ids")&&!CrmPreparedTasks.payload(form.get("new_tasks")).isEmpty())display=display+" · "+getString(R.string.crm_prepared_count,CrmPreparedTasks.payload(form.get("new_tasks")).size());choices.get(field.key).setText(getString(field.label)+(display.isEmpty()?"":"："+display));if(field.type.equals("businessKind"))CrmTypeStyles.tint(choices.get(field.key),CrmData.rows(meta.get("business_type_catalog")),CrmData.text(value));
     }}
     private void choose(CrmForms.Field field){if(saving)return;
@@ -192,15 +197,17 @@ public class CrmEditActivity extends CrmScreen {
         if(field.type.equals("date")){
             Calendar chosen=Calendar.getInstance();
             try {
-                var previous=java.time.LocalDate.parse(CrmData.text(form.get(field.key)));
+                var previous=CrmForms.isCustomerBirthday(kind,field.key)?CrmBirthdayDates.solarDate(form):java.time.LocalDate.parse(CrmData.text(form.get(field.key)));
                 chosen.set(previous.getYear(),previous.getMonthValue()-1,previous.getDayOfMonth());
-            } catch(java.time.format.DateTimeParseException ignored){}
+            } catch(java.time.DateTimeException|IllegalArgumentException ignored){}
             java.util.function.Consumer<Calendar> selectDate=date->{
                 form.put(field.key,java.time.LocalDate.of(date.get(Calendar.YEAR),date.get(Calendar.MONTH)+1,date.get(Calendar.DAY_OF_MONTH)).toString());
                 updateChoices();
             };
             var dialog=CrmForms.isCustomerBirthday(kind,field.key)
-                    ?QuickDatePickerDialog.forCustomerBirthday(this,chosen,selectDate)
+                    ?QuickDatePickerDialog.forCustomerBirthday(this,chosen,CrmBirthdayDates.lunar(form),(date,lunar)->{
+                        CrmBirthdayDates.select(form,LocalDate.of(date.get(Calendar.YEAR),date.get(Calendar.MONTH)+1,date.get(Calendar.DAY_OF_MONTH)),lunar);updateChoices();
+                    })
                     :QuickDatePickerDialog.create(this,chosen,selectDate);
             if (!field.required && !CrmData.text(form.get(field.key)).isEmpty()) {
                 dialog.setButton(android.content.DialogInterface.BUTTON_NEUTRAL,getString(R.string.crm_clear_date),(d,which)->{

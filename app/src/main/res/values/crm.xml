@@ -1,5 +1,7 @@
 <resources>
-    <string name="crm_personnel_archives">员工与合同档案</string>
+    <string name="crm_customer_scope">客户范围与跟进状态</string>
+    <string name="crm_fixed_owner">%1$s（负责人）</string>
+    <string name="crm_personnel_archives">合同档案</string>
     <string name="crm_customer_profile">客户资料</string>
     <string name="crm_customer_number">档案编号</string>
     <string name="crm_choose_existing_tasks">关联已有任务</string>

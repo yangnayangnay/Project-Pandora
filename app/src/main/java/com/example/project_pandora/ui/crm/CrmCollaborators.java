@@ -27,13 +27,19 @@ final class CrmCollaborators {
         candidates.clear();
         for (var person : people) {
             long id = id(person);
-            if (id > 0 && id != owner && PeopleDirectory.isMobilePerson(person))
+            if (id > 0 && PeopleDirectory.isMobilePerson(person))
                 candidates.put(id, person);
         }
     }
 
     List<Map<String,Object>> people() { return new ArrayList<>(candidates.values()); }
     Set<Long> selection() { return Collections.unmodifiableSet(selected); }
+    long owner() { return owner; }
+    Set<Long> displayedSelection() {
+        var ids=new LinkedHashSet<>(selected);
+        if(owner>0&&candidates.containsKey(owner))ids.add(owner);
+        return ids;
+    }
     String name(long id) {
         var person = candidates.get(id);
         return person == null ? "" : PeopleDirectory.name(person);
@@ -43,7 +49,7 @@ final class CrmCollaborators {
         var ids = new LinkedHashSet<Long>();
         for (var person : people) {
             long id = id(person);
-            if (candidates.containsKey(id)) ids.add(id);
+            if (id!=owner&&candidates.containsKey(id)) ids.add(id);
         }
         if (selected.containsAll(ids)) selected.removeAll(ids);
         else selected.addAll(ids);

@@ -12,7 +12,6 @@ final class CrmArchive {
             R.string.cf_never,R.string.cf_inactive,R.string.cf_expiring,R.string.cf_unused,
             R.string.cf_unlinked,R.string.cf_used,R.string.cf_renew,R.string.cf_events,R.string.ca_pending};
     static final int PENDING=12;
-    static final int[] MAIN_MODES={0,1,2,PENDING};
     static boolean pending(Map<String,Object> plan,long staff){
         return (staff==0||id(plan.get("author_id"))==staff)
                 && plan.get("done_at")==null && parse(plan.get("next_at"))!=null;

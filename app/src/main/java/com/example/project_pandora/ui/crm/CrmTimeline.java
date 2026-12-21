@@ -48,11 +48,13 @@ final class CrmTimeline {
         var names=new ArrayList<>(people.values());
         var ids=new ArrayList<>(people.keySet());
         names.add(0,screen.getString(R.string.cf_all_staff));
-        var staff=screen.secondary(R.string.cf_all_staff,()->choose(names,i->{author=i==0?0:ids.get(i-1);render();}));
+        var staff=screen.secondary(R.string.cf_all_staff,()->{});
+        staff.setOnClickListener(v->choose(staff,names,i->{author=i==0?0:ids.get(i-1);render();}));
         if(author!=0)staff.setText(people.getOrDefault(author,screen.getString(R.string.crm_stale_filter)));
         controls.addView(staff);
         var channels=new ArrayList<>(methods);channels.add(0,screen.getString(R.string.cf_all_channels));
-        var method=screen.secondary(R.string.cf_all_channels,()->choose(channels,i->{channel=i==0?"":channels.get(i);render();}));
+        var method=screen.secondary(R.string.cf_all_channels,()->{});
+        method.setOnClickListener(v->choose(method,channels,i->{channel=i==0?"":channels.get(i);render();}));
         if(!channel.isEmpty())method.setText(channel);
         controls.addView(method);
         var day=screen.secondary(R.string.cf_all_days,()->{
@@ -73,8 +75,11 @@ final class CrmTimeline {
         }
         if(list.getChildCount()==1)CrmProfileCards.fields(list,screen.getString(R.string.cf_no_matches),Map.of(),null);
     }
-    private void choose(List<String> items,Consumer<Integer> action){
-        new MaterialAlertDialogBuilder(screen).setItems(items.toArray(new String[0]),(d,i)->action.accept(i)).show();
+    private void choose(android.view.View anchor,List<String> items,Consumer<Integer> action){
+        var popup=new androidx.appcompat.widget.PopupMenu(screen,anchor);
+        for(int i=0;i<items.size();i++)popup.getMenu().add(0,i,i,items.get(i));
+        popup.setOnMenuItemClickListener(item->{action.accept(item.getItemId());return true;});
+        popup.show();
     }
     void focus(long recordId){
         author=0;channel="";date="";

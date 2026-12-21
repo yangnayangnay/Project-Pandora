@@ -44,6 +44,7 @@ export const schemas = {
 export function formPayload(kind, form) {
   const result = Object.fromEntries(schemas[kind].filter(([key]) => form[key] !== undefined).map(([key, , type]) => [key, type?.endsWith('Multi') ? [...(form[key] || [])] : form[key]]))
   for (const key of ['revision', 'task_ids']) if (form[key] !== undefined) result[key] = Array.isArray(form[key]) ? [...form[key]] : form[key]
+  if(kind==='customers' && form.birthday_basis!==undefined) result.birthday_basis=form.birthday_basis
   return result
 }
 export function validDates(form) {

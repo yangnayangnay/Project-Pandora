@@ -45,16 +45,11 @@ final class CrmRelationshipFilters extends LinearLayout {
         if (key.equals("owner") && "customers".equals(currentKind)) {
             screen.call(screen.api.get("crm/customers"), raw -> {
                 if (!"customers".equals(currentKind)) return;
-                var responsible = new LinkedHashMap<Long,Map<String,Object>>();
-                for (var customer : CrmData.rows(raw)) {
-                    var people = CrmData.rows(customer.get("responsible_people"));
-                    if (people.isEmpty()) {
-                        long id = CrmData.id(customer.get("owner_id"));
-                        if (id > 0) responsible.putIfAbsent(id, Map.of("id",id,"name",CrmData.text(customer.get("owner_name"))));
-                    }
-                    for (var person : people) responsible.putIfAbsent(CrmData.id(person.get("id")), person);
-                }
-                launchPicker(key, responsible.values().stream().filter(person -> CrmData.id(person.get("id")) > 0).collect(java.util.stream.Collectors.toList()));
+                var visible=CrmData.rows(raw);
+                screen.call(screen.api.get("crm/meta"), metadata->{
+                    if("customers".equals(currentKind))launchPicker(key,CrmData.responsibleCandidates(
+                            visible,CrmData.rows(CrmData.map(metadata).get("people"))));
+                });
             });
             return;
         }

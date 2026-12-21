@@ -14,6 +14,23 @@ public final class CrmData {
     public static boolean yes(Object raw){return NumberCompat.toBool(raw);}
     public static String text(Object raw){return raw==null?"":raw.toString();}
     public static String name(Map<String,Object> row){return text(row.getOrDefault("name",row.getOrDefault("real_name",row.get("username"))));}
+    static List<Map<String,Object>> responsibleCandidates(List<Map<String,Object>> customers,List<Map<String,Object>> directory){
+        var people=new LinkedHashMap<Long,Map<String,Object>>();
+        for(var person:directory)people.put(id(person.get("id")),person);
+        var responsible=new LinkedHashMap<Long,Map<String,Object>>();
+        for(var customer:customers){
+            var assigned=rows(customer.get("responsible_people"));
+            long owner=id(customer.get("owner_id"));
+            if(owner>0)assigned.add(Map.of("id",owner,"name",text(customer.get("owner_name"))));
+            for(var person:assigned){
+                long personId=id(person.get("id"));if(personId<=0||responsible.containsKey(personId))continue;
+                var merged=new LinkedHashMap<>(people.getOrDefault(personId,person));
+                if(!name(person).isBlank())merged.put("name",name(person));
+                if(com.example.project_pandora.ui.people.PeopleDirectory.isMobilePerson(merged))responsible.put(personId,merged);
+            }
+        }
+        return new ArrayList<>(responsible.values());
+    }
 
     static List<Map<String,Object>> visibleOrders(Map<String,Object> customer){
         if(yes(customer.get("can_view_all_orders"))&&yes(customer.get("can_order"))){

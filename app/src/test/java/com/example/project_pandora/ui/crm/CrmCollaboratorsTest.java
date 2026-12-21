@@ -14,7 +14,8 @@ public class CrmCollaboratorsTest {
         var form = new HashMap<String,Object>(Map.of("owner_id", 2.0, "collaborator_ids", List.of(3.0), "revision", 7));
         var editor = new CrmCollaborators(form);
         editor.load(List.of(first, second, direct, Map.of("id", 2), Map.of("id", 7, "role", "ADMIN"), first));
-        assertEquals(List.of(first,second,direct), editor.people());
+        assertEquals(4, editor.people().size());
+        assertEquals(Set.of(2L,3L),editor.displayedSelection());
         assertEquals(Set.of(3L), editor.selection());
         assertEquals("甲", editor.name(3L));
         editor.toggle(List.of(direct));
@@ -25,6 +26,7 @@ public class CrmCollaboratorsTest {
         editor.toggle(department.people);
         assertEquals(Set.of(3L,5L),editor.selection());
         editor.clear();
+        assertEquals(Set.of(2L),editor.displayedSelection());
         assertEquals(Map.of("revision",7,"collaborator_ids", List.of()), CrmForms.payload("collaborators",form));
     }
 

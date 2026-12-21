@@ -26,7 +26,7 @@ final class CrmBirthdays {
             lunar=new int[WINDOW+1];
             for(int i=0;i<=WINDOW;i++)lunar[i]=lunarDay.applyAsInt(today.plusDays(i));
         }
-        int expected=monthDay(registered);
+        int expected=CrmBirthdayDates.monthDay(customer);
         for(int i=0;i<=WINDOW;i++){
             if(expected==(isLunar?lunar[i]:monthDay(today.plusDays(i))))return i;
         }

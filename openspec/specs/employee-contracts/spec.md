@@ -3,9 +3,7 @@
 ## Purpose
 
 在既有员工身份和组织关系上补充职责、业务参与历史和合同档案，通过独立授权保护合同元数据与附件。保留历史资料，避免另建重复人员体系，不启用尚未确认规则的自动到期提醒。
-
 ## Requirements
-
 ### Requirement: Existing employee records
 The system SHALL extend existing employees with duties and contracts, retaining their original identity, organization and business participation history.
 #### Scenario: Employee business review
@@ -45,3 +43,9 @@ Explicit demonstration completion SHALL create missing contract records for the 
 #### Scenario: Repeat the completion
 - **WHEN** the operator runs the backed-up completion twice
 - **THEN** every current demonstration employee has a contract, no duplicate contract is added, and original records, account credentials and unrelated data remain unchanged
+
+### Requirement: Contract-only personal archive entry
+The mobile personal-page archive entry SHALL be labeled 合同档案 and open contracts directly without an employee archive tab. Existing employee identity data, other directory features and contract read/edit authorization SHALL remain unchanged.
+#### Scenario: Open personal contracts
+- **WHEN** a user opens 合同档案
+- **THEN** the authorized contract list is shown immediately and no employee archive tab is displayed

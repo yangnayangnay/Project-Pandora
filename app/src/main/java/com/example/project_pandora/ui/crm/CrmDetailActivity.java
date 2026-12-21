@@ -379,7 +379,7 @@ public class CrmDetailActivity extends CrmScreen {
             customerField(fields,R.string.crm_phone,"phone");
             customerField(fields,R.string.cf_wechat,"wechat");
             customerField(fields,R.string.cf_city,"city");
-            String birthday=CrmData.text(data.get("birthday"));
+            String birthday=CrmBirthdayDates.display(data);
             String calendar="LUNAR".equals(data.get("birthday_calendar"))?getString(R.string.cf_lunar):getString(R.string.cf_gregorian);
             if(!birthday.isEmpty())fields.put(getString(R.string.cf_birthday),calendar+" "+birthday);
             customerField(fields,R.string.cf_company,"company");
@@ -418,9 +418,9 @@ public class CrmDetailActivity extends CrmScreen {
                             .putExtra("selectedIds",tasks.stream().mapToLong(row->CrmData.id(row.get("id"))).toArray())));
             linkTasks.setEnabled(supported);
             actions.addView(linkTasks);
-            if (supported) actions.addView(secondary(R.string.crm_create_task,this::createCustomerTask));
+            if (supported) actions.addView(button(R.string.crm_create_task,this::createCustomerTask));
             actions.setPadding(0,0,0,dp(16));
-            CrmArchiveViews.endActions(body,actions);
+            body.addView(actions,new android.widget.LinearLayout.LayoutParams(-1,-2));
         } else {
             text(getString(R.string.crm_customer_manage_permission),false);
         }

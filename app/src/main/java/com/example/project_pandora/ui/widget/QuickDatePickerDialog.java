@@ -13,6 +13,7 @@ import com.google.android.material.button.MaterialButton;
 
 import java.util.Calendar;
 import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 
 /** Ordinary dates are civil dates. Only customer birthday entry offers lunar wheels. */
 public final class QuickDatePickerDialog {
@@ -29,9 +30,16 @@ public final class QuickDatePickerDialog {
     public static AlertDialog forCustomerBirthday(Context context, Calendar selected, Consumer<Calendar> onSelected) {
         return create(context, selected, CalendarDates.MIN_YEAR, true, onSelected);
     }
+    public static AlertDialog forCustomerBirthday(Context context,Calendar selected,boolean lunar,BiConsumer<Calendar,Boolean> onSelected){
+        return create(context,selected,CalendarDates.MIN_YEAR,true,ignored->{},lunar,onSelected);
+    }
 
     private static AlertDialog create(Context context, Calendar selected, int minYear, boolean customerBirthday,
                                       Consumer<Calendar> onSelected) {
+        return create(context,selected,minYear,customerBirthday,onSelected,null,null);
+    }
+    private static AlertDialog create(Context context, Calendar selected,int minYear,boolean customerBirthday,
+                                     Consumer<Calendar> onSelected,Boolean birthdayLunar,BiConsumer<Calendar,Boolean> birthdaySelected){
         AlertDialog.Builder builder = new com.google.android.material.dialog.MaterialAlertDialogBuilder(context).setTitle("选择日期");
         Context themed = builder.getContext();
         LinearLayout content = new LinearLayout(themed); content.setOrientation(LinearLayout.VERTICAL);
@@ -50,7 +58,7 @@ public final class QuickDatePickerDialog {
             com.google.android.material.checkbox.MaterialCheckBox lunar = new com.google.android.material.checkbox.MaterialCheckBox(themed);
             lunar.setText("显示农历"); lunar.setMinHeight(dp(context, 48));
             android.content.SharedPreferences prefs = context.getSharedPreferences("appearance", Context.MODE_PRIVATE);
-            lunar.setChecked(prefs.getBoolean("date_picker_lunar", false)); picker.setShowLunar(lunar.isChecked());
+            lunar.setChecked(birthdayLunar!=null?birthdayLunar:prefs.getBoolean("date_picker_lunar", false)); picker.setShowLunar(lunar.isChecked());
             lunar.setOnCheckedChangeListener((button, checked) -> {
                 picker.setShowLunar(checked); prefs.edit().putBoolean("date_picker_lunar", checked).apply();
             });
@@ -75,7 +83,7 @@ public final class QuickDatePickerDialog {
                 InputMethodManager keyboard = (InputMethodManager) context.getSystemService(Context.INPUT_METHOD_SERVICE);
                 if (keyboard != null && focused != null) keyboard.hideSoftInputFromWindow(focused.getWindowToken(), 0);
                 dialog.dismiss();
-                onSelected.accept(chosen);
+                if(birthdaySelected!=null)birthdaySelected.accept(chosen,picker.isShowingLunar());else onSelected.accept(chosen);
             });
         });
         return dialog;

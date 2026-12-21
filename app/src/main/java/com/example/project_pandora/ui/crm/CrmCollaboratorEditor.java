@@ -71,6 +71,7 @@ final class CrmCollaboratorEditor {
             selection.load(CrmData.rows(people));
             ready = true;
             views.directory.setPeople(selection.people());
+            views.directory.setFixedSelectedIds(selection.owner()>0?Set.of(selection.owner()):Set.of());
             renderSelection();
         }, error -> {
             loading = false;
@@ -98,20 +99,20 @@ final class CrmCollaboratorEditor {
     }
 
     private void showChips() {
-        views.chipStrip.setVisibility(keyboard || selection.selection().isEmpty() ? View.GONE : View.VISIBLE);
+        views.chipStrip.setVisibility(keyboard || selection.displayedSelection().isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     private void renderSelection() {
-        views.directory.setSelectedIds(selection.selection());
-        views.selectionCount.setText(screen.getString(R.string.crm_selected_people, selection.selection().size()));
+        views.directory.setSelectedIds(selection.displayedSelection());
+        views.selectionCount.setText(screen.getString(R.string.crm_selected_people, selection.displayedSelection().size()));
         views.selectedPeople.removeAllViews();
-        for (long id : selection.selection()) {
+        for (long id : selection.displayedSelection()) {
             String name = selection.name(id);
             if (name.isEmpty()) name = screen.getString(R.string.crm_unavailable_person, id);
             var chip = new Chip(screen);
-            chip.setText(name);
+            chip.setText(id==selection.owner()?screen.getString(R.string.crm_fixed_owner,name):name);
             chip.setCheckable(false);
-            chip.setCloseIconVisible(true);
+            chip.setCloseIconVisible(id!=selection.owner());
             chip.setCloseIconContentDescription(screen.getString(R.string.crm_remove_person, name));
             chip.setOnCloseIconClickListener(v -> {
                 if (!ready || saving) return;

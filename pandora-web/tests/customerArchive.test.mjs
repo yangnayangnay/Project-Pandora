@@ -1,8 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {isWebRole} from '../src/utils/auth.js'
-import {birthdayWindow,followDraft,followPayload,money,nowInShanghai} from '../src/utils/customerArchive.js'
+import {birthday,birthdayWindow,followDraft,followPayload,money,nowInShanghai} from '../src/utils/customerArchive.js'
 import {formPayload} from '../src/utils/crmForms.js'
+test('calendar-aware mobile birthdays remain lunar and survive web payloads',()=>{
+  const row={can_contact:true,birthday:'2024-02-10',birthday_calendar:'LUNAR',birthday_basis:'SOLAR'}
+  assert.equal(birthday(row),'农历 2024年1月1日')
+  assert.equal(birthdayWindow(new Date('2026-02-16T00:00Z'))(row),'农历 2024年1月1日 · 还有 1 天')
+  assert.equal(formPayload('customers',row).birthday_basis,'SOLAR')
+  assert.equal(birthday({...row,birthday:'2023-03-22'}),'农历 2023年闰2月1日')
+  assert.equal(birthday({...row,birthday:'2024-04-08'}),'农历 2024年2月30日')
+})
 
 test('web sign-in is restricted to administrators',()=>{
   assert.equal(isWebRole('ADMIN'),true)

@@ -32,44 +32,23 @@ public class CrmRecordPresentationTest {
         assertEquals(1,CrmProfileCards.birthdayCountdown(customer,java.time.LocalDate.of(2026,2,16)));
         assertEquals(0,CrmProfileCards.birthdayCountdown(customer,java.time.LocalDate.of(2026,2,17)));
     }
-    @Test public void taskActionsStayAtEndAndStackWhenTooNarrow(){
+    @Test public void taskActionsFillWidthEquallyAndStackWhenTooNarrow(){
         InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
             Context context=new ContextThemeWrapper(ApplicationProvider.getApplicationContext(),R.style.Theme_Project_Pandora);
             var panel=new LinearLayout(context);panel.setOrientation(LinearLayout.VERTICAL);
             var actions=new SpacedActionRow(context);
             actions.addView(ActionButtons.create(context,R.string.crm_choose_existing_tasks));
-            actions.addView(ActionButtons.secondary(context,R.string.crm_create_task));
-            CrmArchiveViews.endActions(panel,actions);
+            actions.addView(ActionButtons.create(context,R.string.crm_create_task));
+            panel.addView(actions,new LinearLayout.LayoutParams(-1,-2));
             for(int width:new int[]{220,680,220}){
                 measureCard(panel,width);
+                assertEquals(0,actions.getLeft());
                 assertEquals(panel.getWidth(),actions.getRight());
+                assertEquals(actions.getChildAt(0).getWidth(),actions.getChildAt(1).getWidth());
                 var first=actions.getChildAt(0);
                 var second=actions.getChildAt(1);
                 assertTrue(first.getRight()<=second.getLeft()||first.getBottom()<=second.getTop());
                 assertTrue(second.getBottom()<=panel.getHeight());
-            }
-        });
-    }
-    @Test public void fourFiltersReflowInPairsWithoutHidingPending(){
-        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
-            Context base=ApplicationProvider.getApplicationContext();
-            var config=new android.content.res.Configuration(base.getResources().getConfiguration());
-            config.fontScale=1.6f;
-            Context context=new ContextThemeWrapper(base.createConfigurationContext(config),R.style.Theme_Project_Pandora);
-            var strip=new CrmArchiveViews.FilterStrip(context);
-            for(int mode:CrmArchive.MAIN_MODES)strip.addFilter(ActionButtons.secondary(context,CrmArchive.MODES[mode]));
-            for(int width:new int[]{288,680,288}){
-                measureCard(strip,width);
-                var a=(LinearLayout)strip.getChildAt(0);
-                var b=(LinearLayout)strip.getChildAt(1);
-                assertEquals("待回访",((TextView)b.getChildAt(1)).getText().toString());
-                if(width==288)assertTrue(a.getBottom()<=b.getTop());
-                else assertTrue(a.getRight()<=b.getLeft());
-                for(var pair:List.of(a,b)){
-                    assertTrue(pair.getRight()<=strip.getWidth());
-                    assertTrue(pair.getChildAt(0).getRight()<=pair.getChildAt(1).getLeft());
-                    assertTrue(pair.getChildAt(1).getRight()<=pair.getWidth());
-                }
             }
         });
     }

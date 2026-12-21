@@ -102,6 +102,7 @@ public final class YearMonthDayPicker extends LinearLayout {
         if (showLunar == enabled) return;
         Calendar selected = getSelectedDate(); showLunar = enabled; setDate(selected);
     }
+    public boolean isShowingLunar(){return showLunar;}
     private NumberPicker wheel(int minimum, int maximum, String description) {
         NumberPicker picker = new NumberPicker(getContext()); picker.setMinValue(minimum); picker.setMaxValue(maximum);
         picker.setWrapSelectorWheel(false); picker.setContentDescription(description);

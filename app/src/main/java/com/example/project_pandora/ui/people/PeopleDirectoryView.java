@@ -80,6 +80,8 @@ public class PeopleDirectoryView extends LinearLayout {
         allOptionLabel = label; allOptionRootOnly = rootOnly; render();
     }
     public void setSelectionMode(boolean enabled) { selectionMode = enabled; render(); }
+    private final java.util.Set<Long> fixedSelectedIds=new LinkedHashSet<>();
+    public void setFixedSelectedIds(Collection<Long> ids){fixedSelectedIds.clear();if(ids!=null)fixedSelectedIds.addAll(ids);render();}
     public void setSelectedIds(Collection<Long> ids) { selectedIds.clear(); if (ids != null) selectedIds.addAll(ids); render(); }
     public void showError() { loading = false; failed = true; ready = false; render(); }
     public void setPeople(List<Map<String, Object>> people) {
@@ -244,12 +246,14 @@ public class PeopleDirectoryView extends LinearLayout {
                 () -> { if (personClick != null) personClick.accept(person); });
         Long id = NumberCompat.toLong(PeopleDirectory.value(person, "id"));
         row.selectable = selectionMode; row.selected = id != null && selectedIds.contains(id);
+        row.fixed=id!=null&&fixedSelectedIds.contains(id);
+        if(row.fixed)row.selected=true;
         row.avatar = PeopleDirectory.text(person, "avatar");
         return row;
     }
 
     private static final class Row {
-        boolean selectable, selected;
+        boolean selectable, selected, fixed;
         String avatar;
         final String title, detail; final boolean department; final Runnable click;
         Row(String title, String detail, boolean department, Runnable click) {
@@ -276,12 +280,14 @@ public class PeopleDirectoryView extends LinearLayout {
             holder.binding.imageChevron.setVisibility(row.selectable ? View.GONE : View.VISIBLE);
             holder.binding.checkSelected.setVisibility(row.selectable ? View.VISIBLE : View.GONE);
             holder.binding.checkSelected.setChecked(row.selected);
-            androidx.core.view.ViewCompat.setStateDescription(holder.itemView, row.selectable ? (row.selected ? "已选择" : "未选择") : null);
-            holder.itemView.setClickable(true);
+            holder.binding.checkSelected.setEnabled(!row.fixed);
+            androidx.core.view.ViewCompat.setStateDescription(holder.itemView, row.fixed?"负责人，已固定选择":row.selectable ? (row.selected ? "已选择" : "未选择") : null);
             holder.itemView.setContentDescription(row.department
                     ? row.title + "，" + row.detail + "，点击查看部门人员"
                     : row.title + "，" + row.detail + (row.selectable ? (row.selected ? "，点击取消选择" : "，点击选择") : "，点击查看人员详情"));
-            holder.itemView.setOnClickListener(v -> row.click.run());
+            holder.itemView.setOnClickListener(row.fixed?null:v -> row.click.run());
+            holder.itemView.setClickable(!row.fixed);
+            if(row.fixed)holder.itemView.setContentDescription(row.title+"，负责人，已固定选择");
         }
         @Override public int getItemCount() { return rows.size(); }
     }

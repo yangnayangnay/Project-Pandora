@@ -14,69 +14,57 @@ final class CrmArchiveFilters {
     private final CrmScreen screen;
     private final CrmArchive filter=new CrmArchive();
     private final Runnable changed;
-    private final CrmArchiveViews.FilterStrip tabs;
-    private final SpacedActionRow options;
-    private final MaterialButton staff,statistics;
+    private final CrmDropdown mode;
+    private final MaterialButton statistics;
     private final TextView reminder;
     private List<Map<String,Object>> source=List.of();
     private boolean ready;
 
-    CrmArchiveFilters(CrmScreen screen,LinearLayout panel,Bundle state,Runnable changed){
+    CrmArchiveFilters(CrmScreen screen,LinearLayout panel,Bundle state,MaterialButton reset,Runnable changed){
         this.screen=screen;this.changed=changed;
         if(state!=null){
-            filter.mode=state.getInt("archive.mode");filter.staff=state.getLong("archive.staff");
-            filter.quietDays=state.getInt("archive.quiet",30);
-            filter.expiryDays=state.getInt("archive.expiry",30);
+            filter.mode=state.getInt("archive.mode");
         }
-        tabs=new CrmArchiveViews.FilterStrip(screen);
-        screen.controls.addView(tabs,screen.controls.indexOfChild(panel),new LinearLayout.LayoutParams(-1,-2));
+        if(filter.mode<0||filter.mode>=CrmArchive.MODES.length)filter.mode=0;
+        mode=new CrmDropdown(screen,R.string.crm_customer_scope);
+        panel.addView(mode.layout,new LinearLayout.LayoutParams(-1,-2));
         reminder=new TextView(screen);
         reminder.setTextAppearance(R.style.TextAppearance_Pandora_BodySmall);
         reminder.setTextColor(androidx.core.content.ContextCompat.getColor(screen,R.color.color_text_secondary));
         reminder.setPadding(0,screen.dp(4),0,0);
         screen.controls.addView(reminder,screen.controls.indexOfChild(panel));
-        options=new SpacedActionRow(screen);panel.addView(options);
-        staff=screen.secondary(R.string.cf_staff,this::chooseStaff);
-        options.addView(staff);options.addView(screen.secondary(R.string.cf_range,this::ranges));
-        statistics=screen.textAction(R.string.cf_statistics,this::stats);
-        options.addView(statistics);
+        statistics=screen.button(R.string.cf_statistics,this::stats);
+        statistics.setIconResource(R.drawable.ic_crm_statistics);
+        statistics.setIconSize(screen.dp(20));statistics.setIconPadding(screen.dp(8));
+        statistics.setIconTint(statistics.getTextColors());
+        var footer=new SpacedActionRow(screen);footer.setPadding(0,screen.dp(8),0,0);
+        footer.addView(reset);footer.addView(statistics);panel.addView(footer,new LinearLayout.LayoutParams(-1,-2));
         bind(Map.of());
     }
 
     void bind(Map<String,Object> meta){
         ready=meta.containsKey("follow_channels");
         filter.actor=id(meta.get("actor_id"));
-        tabs.setVisibility(ready?View.VISIBLE:View.GONE);
-        options.setVisibility(ready?View.VISIBLE:View.GONE);
+        mode.layout.setVisibility(ready?View.VISIBLE:View.GONE);
         reminder.setVisibility(View.GONE);source=List.of();
         if(ready)showTabs();
     }
     void save(Bundle state){
         state.putInt("archive.mode",filter.mode);
-        state.putLong("archive.staff",filter.staff);state.putInt("archive.quiet",filter.quietDays);
-        state.putInt("archive.expiry",filter.expiryDays);
     }
-    int count(){return (filter.mode>0?1:0)+(filter.staff>0?1:0);}
+    int count(){return filter.mode>0?1:0;}
     void reset(){
         filter.mode=0;filter.staff=0;filter.expiryDays=filter.quietDays=30;
         if(ready)showTabs();
     }
     boolean pending(){return ready&&filter.mode==CrmArchive.PENDING;}
-    long staff(){return filter.staff;}
     private void showTabs(){
-        tabs.removeAllViews();
-        boolean main=false;
-        for(int index:CrmArchive.MAIN_MODES){
-            int label=CrmArchive.MODES[index];
-            Runnable select=()->{filter.mode=index;showTabs();changed.run();};
-            boolean active=index==filter.mode;
-            main|=active;
-            var button=active?screen.button(label,select):screen.secondary(label,select);
-            button.setSelected(active);
-            button.setPaddingRelative(screen.dp(4),button.getPaddingTop(),screen.dp(4),button.getPaddingBottom());
-            tabs.addFilter(button);
-        }
-        statistics.setText(main?R.string.cf_statistics:CrmArchive.MODES[filter.mode]);
+        var choices=new ArrayList<Map<String,Object>>();
+        for(int index=0;index<CrmArchive.MODES.length;index++)
+            choices.add(Map.of("id",index,"name",screen.getString(CrmArchive.MODES[index])));
+        mode.options(choices,screen.getString(CrmArchive.MODES[filter.mode]),selected->{
+            filter.mode=(int)id(selected.get("id"));showTabs();changed.run();
+        });
     }
     List<Map<String,Object>> apply(List<Map<String,Object>> all){
         if(!ready)return all;
@@ -84,10 +72,7 @@ final class CrmArchiveFilters {
         var now=CrmArchive.now();
         var result=new ArrayList<Map<String,Object>>();
         int today=0,late=0;
-        String display=screen.getString(filter.staff==0?R.string.cf_staff:R.string.crm_stale_filter);
         for(var row:all){
-            if(filter.staff>0)for(var person:rows(row.get("follow_summary")))
-                if(id(person.get("author_id"))==filter.staff)display=text(person.get("author_name"));
             if(!filter.base(row))continue;
             if(filter.matches(row,2,now))today++;
             if(filter.matches(row,3,now))late++;
@@ -96,7 +81,6 @@ final class CrmArchiveFilters {
                 result.add(row);
             }
         }
-        staff.setText(display);
         reminder.setVisibility(today+late==0?View.GONE:View.VISIBLE);
         reminder.setText(screen.getString(R.string.cf_remind,today,late));
         return result;
@@ -107,46 +91,14 @@ final class CrmArchiveFilters {
         var counts=new int[CrmArchive.MODES.length];
         for(var row:source)if(filter.base(row)){
             total++;
-            for(var f:rows(row.get("follow_summary")))if(filter.staff==0||id(f.get("author_id"))==filter.staff)
+            for(var f:rows(row.get("follow_summary")))
                 records+=id(f.get("follow_count"));
             for(int i=0;i<counts.length;i++)if(filter.matches(row,i,now))counts[i]++;
         }
-        var labels=new String[counts.length+1];
-        for(int i=0;i<counts.length;i++)labels[i]=screen.getString(R.string.cf_stat_count,screen.getString(CrmArchive.MODES[i]),counts[i]);
-        labels[counts.length]=screen.getString(R.string.cf_staff);
-        new MaterialAlertDialogBuilder(screen).setTitle(screen.getString(R.string.cf_totals,total,records))
-                .setItems(labels,(dialog,i)->{if(i==counts.length)chooseStaff();else{filter.mode=i;showTabs();changed.run();}})
+        var builder=new MaterialAlertDialogBuilder(screen).setTitle(R.string.cf_statistics);
+        builder.setView(new CrmStatisticsView(builder.getContext(),total,records,counts))
                 .setNeutralButton(R.string.cf_stat_help,(d,w)->new MaterialAlertDialogBuilder(screen)
                         .setMessage(R.string.cf_stat_note).setPositiveButton(R.string.crm_confirm,null).show())
-                .setNegativeButton(R.string.crm_cancel,null).show();
-    }
-    private void chooseStaff(){
-        var names=new LinkedHashMap<Long,String>();var totals=new HashMap<Long,Long>();
-        for(var row:source)for(var f:rows(row.get("follow_summary"))){
-            long person=id(f.get("author_id"));names.put(person,text(f.get("author_name")));
-            totals.merge(person,id(f.get("follow_count")),Long::sum);
-        }
-        var ids=new ArrayList<>(names.keySet());
-        var labels=new ArrayList<String>();labels.add(screen.getString(R.string.cf_all_staff));
-        for(long person:ids)labels.add(screen.getString(R.string.cf_stat_staff,names.get(person),totals.get(person)));
-        new MaterialAlertDialogBuilder(screen).setTitle(R.string.cf_staff).setItems(labels.toArray(new String[0]),
-                (dialog,i)->{filter.staff=i==0?0:ids.get(i-1);filter.mode=0;showTabs();changed.run();}).show();
-    }
-    private void ranges(){
-        var box=new LinearLayout(screen);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(screen.dp(20),0,screen.dp(20),0);
-        EditText expiry=days(box,R.string.cf_due_window,filter.expiryDays),quiet=days(box,R.string.cf_quiet_window,filter.quietDays);
-        var dialog=new MaterialAlertDialogBuilder(screen).setTitle(R.string.cf_range).setView(box)
-                .setPositiveButton(R.string.crm_confirm,null).setNegativeButton(R.string.crm_cancel,null).show();
-        dialog.getButton(-1).setOnClickListener(v->{
-            int a=(int)id(expiry.getText().toString()),b=(int)id(quiet.getText().toString());
-            if(a<1||a>3650||b<1||b>3650){(a<1||a>3650?expiry:quiet).setError(screen.getString(R.string.cf_day_error));return;}
-            filter.expiryDays=a;filter.quietDays=b;dialog.dismiss();changed.run();
-        });
-    }
-    private EditText days(LinearLayout box,int title,int value){
-        var label=new TextView(screen);label.setText(title);box.addView(label);
-        var input=new EditText(screen);input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4)});
-        input.setText(Integer.toString(value));box.addView(input);return input;
+                .setPositiveButton(R.string.crm_statistics_close,null).show();
     }
 }

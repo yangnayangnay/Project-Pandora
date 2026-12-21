@@ -72,7 +72,7 @@ public class CrmArchiveTest {
         assertEquals(1,CrmData.visibleOrders(customer).size());
     }
     @Test public void pendingModeIncludesAllOpenPlansRegardlessOfDueDateAndRespectsStaff(){
-        assertArrayEquals(new int[]{0,1,2,CrmArchive.PENDING},CrmArchive.MAIN_MODES);
+        assertEquals(CrmArchive.MODES.length,java.util.Arrays.stream(CrmArchive.MODES).distinct().count());
         var filter=new CrmArchive();
         var past=Map.of("next_at","2026-12-01T10:00","author_id",2);
         var future=Map.of("next_at","2027-03-01T09:00","author_id",3);

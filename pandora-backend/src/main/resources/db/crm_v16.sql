@@ -1,0 +1,1 @@
+ALTER TABLE crm_customers ADD COLUMN birthday_basis VARCHAR(16) NOT NULL DEFAULT 'CALENDAR';
