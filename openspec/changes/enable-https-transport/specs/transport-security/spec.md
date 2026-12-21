@@ -29,3 +29,15 @@
 #### Scenario: 反代后业务接口可达
 - **WHEN** 客户端登录并调用业务接口
 - **THEN** 请求经 Nginx（8080）反代到后端 18080，功能与明文直连一致
+
+### Requirement: Web 开发代理与云端协议一致
+
+Web 开发代理 SHALL 将默认模式的 `/api` 请求转发到 `https://123.56.153.138:8080`，仅在该代理中信任项目已有的云端证书，并校验证书及目标 IP。明确选择本地后端时 SHALL 保留 `http://localhost:8080`。
+
+#### Scenario: 管理端通过开发代理访问云端
+- **WHEN** 开发服务器收到 `/api/auth/login` 或 `/api/actuator/health`
+- **THEN** 保留原路径，以 HTTPS 连接云端，证书校验失败时终止连接，不降级到 HTTP
+
+#### Scenario: 本地后端调试
+- **WHEN** 开发者使用 `npm run dev:local`
+- **THEN** 代理仅连接本机后端，无需云端证书

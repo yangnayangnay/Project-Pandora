@@ -41,7 +41,7 @@ async function main() {
   const useLocal = process.env.VITE_API_TARGET === 'local' || process.argv.includes('--local')
   process.env.VITE_API_TARGET = useLocal ? 'local' : ''
   if (!useLocal) {
-    console.log('[启动脚本] 云端数据链路模式（/api -> http://123.56.153.138:8080），跳过本地后端')
+    console.log('[启动脚本] 云端数据链路模式（/api -> https://123.56.153.138:8080），跳过本地后端')
     const vite = spawn('npx', ['vite'], {
       cwd: resolve(__dirname, '..'),
       stdio: 'inherit',

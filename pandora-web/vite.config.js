@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
 import { readFileSync } from 'node:fs'
+import { Agent } from 'node:https'
 
 const contractLanguageModel = 'contract-ocr/chi_sim.traineddata.gz'
 const languageModelPath = resolve(__dirname, 'node_modules/@tesseract.js-data/chi_sim/4.0.0_best_int/chi_sim.traineddata.gz')
@@ -21,7 +22,22 @@ function contractOcrAssets() {
   }
 }
 
-export default defineConfig({
+function apiProxy() {
+  if (process.env.VITE_API_TARGET === 'local') {
+    return { target: 'http://localhost:8080', changeOrigin: true }
+  }
+
+  // 仅云端 API 代理信任与 Android 共用的自签证书，保留目标 IP 校验。
+  const ca = readFileSync(resolve(__dirname, '../app/src/main/res/raw/server_cert.pem'))
+  return {
+    target: 'https://123.56.153.138:8080',
+    changeOrigin: true,
+    secure: true,
+    agent: new Agent({ ca })
+  }
+}
+
+export default defineConfig(({ command }) => ({
   plugins: [vue(), contractOcrAssets()],
   resolve: {
     alias: {
@@ -31,15 +47,6 @@ export default defineConfig({
   server: {
     port: 3000,
     open: true,
-    proxy: {
-      '/api': {
-        // R43 REQ-C: 数据链路云端化——默认走云服务器（本地后端未启动时 Web 全功能可用）；
-        // npm run dev:local 切回本地（开发调试离线场景）
-        target: process.env.VITE_API_TARGET === 'local'
-          ? 'http://localhost:8080'
-          : 'http://123.56.153.138:8080',
-        changeOrigin: true
-      }
-    }
+    proxy: command === 'serve' ? { '/api': apiProxy() } : undefined
   }
-})
+}))
