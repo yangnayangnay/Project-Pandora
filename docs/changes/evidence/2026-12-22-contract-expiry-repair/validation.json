@@ -1,0 +1,87 @@
+{
+  "backend_contract_notification": {
+    "tests": 103,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1
+  },
+  "android_jvm": {
+    "tests": 317,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "android_source_and_instrumentation_source": "passed; task graph checked; no APK",
+  "web_unit_tests": {
+    "passed": 50,
+    "failed": 0
+  },
+  "web_build": "passed; existing large chunk warning",
+  "browser": {
+    "passed": true,
+    "mode": "真实浏览器，隔离的接口数据桩；非云端数据验收",
+    "checks": [
+      "合同入口不显示员工标签",
+      "员工上下文仅展示该员工合同",
+      "列表临期状态中文显示",
+      "合同详情展示临期提醒",
+      "重新聚焦同步另一端修订与到期状态",
+      "前台定时同步另一端合同修改",
+      "人员总表临期姓名醒目并有中文标记",
+      "延期后人员总表撤回临期警示",
+      "临期警示直接打开该员工合同",
+      "同步保留未保存草稿"
+    ],
+    "failures": []
+  },
+  "preflight": {
+    "contract_id": 7,
+    "employee": "李四",
+    "ends_on": "2027-01-06",
+    "expiry_state": "EXPIRING",
+    "founder_expiring_first": true,
+    "recipient_counts": [
+      1,
+      1,
+      1
+    ],
+    "dated_contracts": 17,
+    "edit_notifications": true,
+    "read_preserved": true,
+    "extension_withdrawal": true,
+    "status": "passed",
+    "backend_sha256": "c5027f004dca0cee139b03a7aecf162434323fd15d64b8ece5c663b88820cff5",
+    "original_values_preserved_at_migration": true,
+    "enrichment": "CONTRACT_ENRICHMENT mode=apply scope=16 contracts=16 fields=224 repeat_safe=true existing_fields_preserved=true",
+    "repeat_enrichment": "CONTRACT_ENRICHMENT mode=apply scope=16 contracts=0 fields=0 repeat_safe=true existing_fields_preserved=true",
+    "isolated_only": true
+  },
+  "deployed": {
+    "contract_id": 7,
+    "expiry_state": "EXPIRING",
+    "contract_count": 17,
+    "validation": "read-only service and database against deployed artifact",
+    "deduplicated": true,
+    "employee": "李四",
+    "ends_on": "2027-01-06",
+    "recipient_count": 4,
+    "founder_expiring_first": true,
+    "status": "deployed",
+    "backup": "/opt/pandora/releases/20261222-contract-expiry-repair/cold-backup-1797940329",
+    "enrichment": "CONTRACT_ENRICHMENT mode=apply scope=16 contracts=16 fields=224 repeat_safe=true existing_fields_preserved=true",
+    "repeat_enrichment": "CONTRACT_ENRICHMENT mode=apply scope=16 contracts=0 fields=0 repeat_safe=true existing_fields_preserved=true",
+    "backend_sha256": "c5027f004dca0cee139b03a7aecf162434323fd15d64b8ece5c663b88820cff5",
+    "web_updated": true,
+    "changed_existing_tables": [
+      "AUDIT_LOGS",
+      "CRM_CONTRACTS"
+    ],
+    "apk_generated": false
+  },
+  "limitations": [
+    "Physical Android UI and screen-off popup acceptance not performed",
+    "Production checks used deployed service logic/database and trusted HTTPS health; authenticated HTTP behavior checked in isolated copy",
+    "Existing unrelated full-suite failures recorded in prior change; not repeated or counted as passing"
+  ],
+  "openspec_change": "repair-contract-expiry-runtime"
+}

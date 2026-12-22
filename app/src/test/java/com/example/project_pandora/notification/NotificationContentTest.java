@@ -5,6 +5,12 @@ import java.util.*;
 import static org.junit.Assert.*;
 
 public class NotificationContentTest {
+    @Test public void contractReminderHasChineseLabelsAndPreference() {
+        assertTrue(Arrays.asList(NotificationContent.TYPES).contains("CONTRACT_EXPIRING"));
+        assertEquals("合同到期提醒",NotificationContent.listTitle("CONTRACT_EXPIRING"));
+        assertEquals("合同到期提醒",NotificationContent.systemTitle("CONTRACT_EXPIRING"));
+        assertNull(NotificationContent.logId(Map.of("type","CONTRACT_EXPIRING","contract_id",1,"log_id",23)));
+    }
     @Test public void commentNotificationLinksToTheLogInsteadOfATask() {
         assertEquals(Long.valueOf(23), NotificationContent.logId(Map.of("type","LOG_COMMENTED","log_id",23.0,"task_id",99)));
         assertEquals(Long.valueOf(24), NotificationContent.logId(Map.of("TYPE","LOG_COMMENTED","LOG_ID",24)));

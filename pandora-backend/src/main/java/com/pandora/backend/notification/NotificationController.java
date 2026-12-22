@@ -38,7 +38,7 @@ public class NotificationController {
     @GetMapping("/unread-count")
     public ResponseEntity<ApiResponse<Long>> unreadCount() {
         return ResponseEntity.ok(ApiResponse.success(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM notifications WHERE target_user_id=? AND is_read=0",Long.class,getCurrentUserId())));
+                "SELECT COUNT(*) FROM notifications WHERE is_active=1 AND target_user_id=? AND is_read=0",Long.class,getCurrentUserId())));
     }
 
     /**
@@ -46,13 +46,13 @@ public class NotificationController {
      */
     private static final List<String> NOTIFICATION_TYPES = Arrays.asList(
             "NEW_TASK", "STATUS_CHANGE", "LOG_COMPLETED", "LOG_COMMENTED",
-            "TOP10_DISPATCH_CHANGED", "TOP10_IMPORTANT_CHANGED");
+            "TOP10_DISPATCH_CHANGED", "TOP10_IMPORTANT_CHANGED", "CONTRACT_EXPIRING");
 
     @GetMapping("/list")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> listNotifications(
             @RequestParam(required = false) Boolean unreadOnly) {
         Long userId = getCurrentUserId();
-        StringBuilder sql = new StringBuilder("SELECT * FROM notifications WHERE target_user_id = ?");
+        StringBuilder sql = new StringBuilder("SELECT * FROM notifications WHERE is_active=1 AND target_user_id = ?");
         List<Object> params = new ArrayList<>();
         params.add(userId);
         if (Boolean.TRUE.equals(unreadOnly)) {
@@ -67,7 +67,7 @@ public class NotificationController {
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> pollNotifications(
             @RequestParam(required = false) Long lastId) {
         Long userId = getCurrentUserId();
-        StringBuilder sql = new StringBuilder("SELECT * FROM notifications WHERE target_user_id = ?");
+        StringBuilder sql = new StringBuilder("SELECT * FROM notifications WHERE is_active=1 AND target_user_id = ?");
         List<Object> params = new ArrayList<>();
         params.add(userId);
         if (lastId != null) {
@@ -88,10 +88,10 @@ public class NotificationController {
     @Auditable(operationType = "NOTIFICATION_MARK_ALL_READ", targetType = "NOTIFICATION")
     public ResponseEntity<ApiResponse<Map<String,Object>>> markAllAsRead() {
         long user=getCurrentUserId();
-        Long newest=jdbcTemplate.queryForObject("SELECT COALESCE(MAX(id),0) FROM notifications WHERE target_user_id=?",Long.class,user);
+        Long newest=jdbcTemplate.queryForObject("SELECT COALESCE(MAX(id),0) FROM notifications WHERE is_active=1 AND target_user_id=?",Long.class,user);
         long boundary=newest==null ? 0 : newest;
-        int updated=jdbcTemplate.update("UPDATE notifications SET is_read=1 WHERE target_user_id=? AND is_read=0 AND id<=?",user,boundary);
-        Long unread=jdbcTemplate.queryForObject("SELECT COUNT(*) FROM notifications WHERE target_user_id=? AND is_read=0",Long.class,user);
+        int updated=jdbcTemplate.update("UPDATE notifications SET is_read=1 WHERE is_active=1 AND target_user_id=? AND is_read=0 AND id<=?",user,boundary);
+        Long unread=jdbcTemplate.queryForObject("SELECT COUNT(*) FROM notifications WHERE is_active=1 AND target_user_id=? AND is_read=0",Long.class,user);
         return ResponseEntity.ok(ApiResponse.success(Map.of("readThroughId",boundary,"updatedCount",updated,"unreadCount",unread==null?0:unread)));
     }
 

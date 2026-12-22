@@ -1,0 +1,22 @@
+{
+  "contract_id": 7,
+  "expiry_state": "EXPIRING",
+  "contract_count": 17,
+  "validation": "read-only service and database against deployed artifact",
+  "deduplicated": true,
+  "employee": "李四",
+  "ends_on": "2027-01-06",
+  "recipient_count": 4,
+  "founder_expiring_first": true,
+  "status": "deployed",
+  "backup": "/opt/pandora/releases/20261222-contract-expiry-repair/cold-backup-1797940329",
+  "enrichment": "CONTRACT_ENRICHMENT mode=apply scope=16 contracts=16 fields=224 repeat_safe=true existing_fields_preserved=true",
+  "repeat_enrichment": "CONTRACT_ENRICHMENT mode=apply scope=16 contracts=0 fields=0 repeat_safe=true existing_fields_preserved=true",
+  "backend_sha256": "c5027f004dca0cee139b03a7aecf162434323fd15d64b8ece5c663b88820cff5",
+  "web_updated": true,
+  "changed_existing_tables": [
+    "AUDIT_LOGS",
+    "CRM_CONTRACTS"
+  ],
+  "apk_generated": false
+}

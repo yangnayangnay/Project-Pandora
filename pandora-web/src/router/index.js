@@ -19,7 +19,7 @@ const routes = [
       { path: 'crm', name: 'ArchiveGrants', component: () => import('@/views/crm/CrmView.vue'), meta: { title: '档案授权', adminOnly: true } },
       { path: 'customers', name: 'CustomerManagement', component: () => import('@/views/crm/CustomerManagement.vue'), meta: { title: '客户管理', adminOnly: true } },
       { path: 'business', redirect: '/customers' },
-      { path: 'user/archives', name: 'PersonnelArchives', component: () => import('@/views/crm/CrmView.vue'), props: { personnel: true }, meta: { title: '员工与合同档案' } },
+      { path: 'user/archives', name: 'PersonnelArchives', component: () => import('@/views/crm/CrmView.vue'), props: { personnel: true }, meta: { title: '合同档案' } },
       {
         path: 'dashboard',
         name: 'Dashboard',

@@ -1,0 +1,95 @@
+Reusing configuration cache.
+
+:app:preBuild SKIPPED
+
+:app:preDebugBuild SKIPPED
+
+:app:dataBindingMergeDependencyArtifactsDebug SKIPPED
+
+:app:generateDebugResources SKIPPED
+
+:app:mergeDebugResources SKIPPED
+
+:app:packageDebugResources SKIPPED
+
+:app:processDebugNavigationResources SKIPPED
+
+:app:parseDebugLocalResources SKIPPED
+
+:app:dataBindingGenBaseClassesDebug SKIPPED
+
+:app:dataBindingTriggerDebug SKIPPED
+
+:app:generateDebugRFile SKIPPED
+
+:app:compileDebugKotlin SKIPPED
+
+:app:javaPreCompileDebug SKIPPED
+
+:app:compileDebugJavaWithJavac SKIPPED
+
+:app:checkDebugAarMetadata SKIPPED
+
+:app:mapDebugSourceSetPaths SKIPPED
+
+:app:compileDebugNavigationResources SKIPPED
+
+:app:createDebugCompatibleScreenManifests SKIPPED
+
+:app:extractDeepLinksDebug SKIPPED
+
+:app:processDebugMainManifest SKIPPED
+
+:app:processDebugManifest SKIPPED
+
+:app:processDebugManifestForPackage SKIPPED
+
+:app:processDebugResources SKIPPED
+
+:app:bundleDebugClassesToCompileJar SKIPPED
+
+:app:preDebugAndroidTestBuild SKIPPED
+
+:app:dataBindingMergeDependencyArtifactsDebugAndroidTest SKIPPED
+
+:app:generateDebugAndroidTestResources SKIPPED
+
+:app:mergeDebugAndroidTestResources SKIPPED
+
+:app:dataBindingGenBaseClassesDebugAndroidTest SKIPPED
+
+:app:packageDebugAndroidTestResources SKIPPED
+
+:app:processDebugAndroidTestNavigationResources SKIPPED
+
+:app:parseDebugAndroidTestLocalResources SKIPPED
+
+:app:generateDebugAndroidTestRFile SKIPPED
+
+:app:compileDebugAndroidTestKotlin SKIPPED
+
+:app:javaPreCompileDebugAndroidTest SKIPPED
+
+:app:compileDebugAndroidTestJavaWithJavac SKIPPED
+
+:app:bundleDebugClassesToRuntimeJar SKIPPED
+
+:app:preDebugUnitTestBuild SKIPPED
+
+:app:compileDebugUnitTestKotlin SKIPPED
+
+:app:javaPreCompileDebugUnitTest SKIPPED
+
+:app:compileDebugUnitTestJavaWithJavac SKIPPED
+
+:app:processDebugJavaRes SKIPPED
+
+:app:processDebugUnitTestJavaRes SKIPPED
+
+:app:testDebugUnitTest SKIPPED
+
+
+
+BUILD SUCCESSFUL in 2s
+
+Configuration cache entry reused.

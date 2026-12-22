@@ -20,6 +20,38 @@ import static org.junit.jupiter.api.Assertions.*;
     "logging.file.name=target/crm-http.log","spring.h2.console.enabled=false"
 })
 class CrmHttpIntegrationTest {
+    @Test void contractExpiryFlowsThroughAuthenticatedWebAppAndInboxWithoutExtraReadGrants(){
+        String hash=encoder.encode("CrmHttp123!");
+        db.update("""
+                INSERT INTO users(id,username,real_name,password_hash,role,approval_status) VALUES
+                (910081,'expiry-admin','临期管理员',?,'ADMIN','APPROVED'),
+                (910082,'expiry-founder','临期创始人',?,'FOUNDER','APPROVED'),
+                (910083,'expiry-employee','临期员工',?,'EMPLOYEE','APPROVED'),
+                (910084,'expiry-reader','合同读者',?,'EMPLOYEE','APPROVED')
+                """,hash,hash,hash,hash);
+        String admin=login("expiry-admin","WEB"),founder=login("expiry-founder","APP"),employee=login("expiry-employee","APP"),reader=login("expiry-reader","APP");
+        call(admin,HttpMethod.POST,"/crm/grants",Map.of("resource_type","EMPLOYEE","resource_id",910083,"user_id",910081,"permission","CONTRACT_EDIT"),200);
+        var end=java.time.LocalDate.now(ContractExpiry.ZONE).plusDays(12);
+        long contract=id(call(admin,HttpMethod.POST,"/crm/contracts",Map.of("employee_id",910083,"name","双端合同验证","ends_on",end.toString()),200));
+        call(admin,HttpMethod.POST,"/crm/grants",Map.of("resource_type","CONTRACT","resource_id",contract,"user_id",910084,"permission","READ"),200);
+        assertEquals("EXPIRING",data(call(founder,HttpMethod.GET,"/crm/contracts/"+contract,null,200)).get("expiry_state"));
+        var headers=new HttpHeaders();headers.setBearerAuth(admin);
+        assertTrue(http.exchange("/crm/contracts",HttpMethod.GET,new HttpEntity<>(headers),Map.class).getHeaders().getCacheControl().contains("no-store"));
+        call(employee,HttpMethod.GET,"/crm/contracts/"+contract,null,403);
+        var notices=((List<Map<String,Object>>)call(employee,HttpMethod.GET,"/notification/list",null,200).get("data")).stream().map(r->{Map<String,Object> normalized=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);normalized.putAll(r);return normalized;}).toList();
+        var notice=notices.stream().filter(r->"CONTRACT_EXPIRING".equals(r.getOrDefault("type",r.get("TYPE")))&&r.getOrDefault("contract_id",r.get("CONTRACT_ID")) instanceof Number contractId && contractId.longValue()==contract).findFirst().orElseThrow();
+        assertEquals(end.toString(),notice.get("contract_due_on"));assertFalse(notice.containsKey("compensation"));
+        assertTrue(((List<Map<String,Object>>)call(reader,HttpMethod.GET,"/notification/list",null,200).get("data")).stream().noneMatch(r->"CONTRACT_EXPIRING".equals(r.getOrDefault("type",r.get("TYPE")))));
+        call(employee,HttpMethod.PUT,"/notification/preferences",Map.of("CONTRACT_EXPIRING",false),200);
+        assertEquals(false,data(call(employee,HttpMethod.GET,"/notification/preferences",null,200)).get("CONTRACT_EXPIRING"));
+        call(employee,HttpMethod.PUT,"/notification/"+notice.get("id")+"/read",Map.of(),200);
+        call(founder,HttpMethod.PUT,"/crm/contracts/"+contract,Map.of("employee_id",910083,"name","创始人已延期","ends_on",end.plusMonths(3).toString(),"revision",0),200);
+        assertEquals("ACTIVE",data(call(admin,HttpMethod.GET,"/crm/contracts/"+contract,null,200)).get("expiry_state"));
+        assertTrue(((List<Map<String,Object>>)call(employee,HttpMethod.GET,"/notification/list",null,200).get("data")).stream().noneMatch(r->r.getOrDefault("contract_id",r.get("CONTRACT_ID")) instanceof Number contractId && contractId.longValue()==contract));
+        call(admin,HttpMethod.PUT,"/crm/contracts/"+contract,Map.of("employee_id",910083,"name","过时覆盖","revision",0),409);
+        var saved=data(call(founder,HttpMethod.GET,"/crm/contracts/"+contract,null,200));
+        assertEquals("创始人已延期",saved.getOrDefault("name",saved.get("NAME")));
+    }
     @Autowired CrmService service;
     @Autowired TestRestTemplate http;@Autowired JdbcTemplate db;@Autowired BCryptPasswordEncoder encoder;
     @SuppressWarnings("unchecked") Map<String,Object> call(String token,HttpMethod method,String path,Map<String,Object> body,int status){
@@ -787,6 +819,7 @@ class CrmHttpIntegrationTest {
                 Map.of("employee_id",900002,"name","创始人修改合同","revision",0),200);
         assertEquals(hash,db.queryForObject("SELECT password_hash FROM users WHERE id=900002",String.class));
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM crm_migrations WHERE version=1",Integer.class));
-        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM notifications WHERE target_user_id IN(900001,900002,900003)",Integer.class));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM notifications WHERE target_user_id IN(900001,900002,900003) AND is_active=1",Integer.class));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM notifications WHERE target_user_id=900003 AND type='CONTRACT_EXPIRING'",Integer.class));
     }
 }

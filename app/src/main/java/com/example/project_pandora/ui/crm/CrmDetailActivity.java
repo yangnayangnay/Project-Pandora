@@ -24,6 +24,7 @@ public class CrmDetailActivity extends CrmScreen {
                 if(result.getResultCode()==RESULT_OK && result.getData()!=null)
                     savedCallback=result.getData().getLongExtra("callbackId",0);
             });
+    private final CrmContractRefresh contractRefresh=new CrmContractRefresh();
     private android.view.MenuItem addAction;
     private final io.reactivex.rxjava3.disposables.SerialDisposable detailRequest=new io.reactivex.rxjava3.disposables.SerialDisposable();
     private com.google.android.material.button.MaterialButton editAction;
@@ -53,7 +54,9 @@ public class CrmDetailActivity extends CrmScreen {
         state.putLong("savedCallback",savedCallback);
     }
     @Override protected void onResume(){super.onResume();if(!isFinishing()&&!deleting)load();}
+    @Override protected void onPause(){contractRefresh.stop();super.onPause();}
     private void load(){
+        contractRefresh.stop();
         if(businessSection!=null)businessState=businessSection.state();
         if(timeline!=null)timelineState=timeline.state();
         timeline=null;
@@ -99,6 +102,14 @@ public class CrmDetailActivity extends CrmScreen {
         detailRequest.set(call(request,raw->{
             data=CrmData.map(raw);
             render();
+            if("contracts".equals(kind)&&getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))contractRefresh.start(api,"crm/contracts/"+id,raw,fresh->{
+                int y=((android.widget.ScrollView)findViewById(R.id.crmPageScroll)).getScrollY();
+                status.setText("");data=CrmData.map(fresh);render();
+                ((android.widget.ScrollView)findViewById(R.id.crmPageScroll)).post(()->((android.widget.ScrollView)findViewById(R.id.crmPageScroll)).scrollTo(0,y));
+            },code->{
+                if(code==401||code==403||code==404){data.clear();body.removeAllViews();editAction.setVisibility(android.view.View.GONE);}
+                int label=CrmLoadPolicy.message(code);status.setText(label==0?R.string.contract_sync_error:label);
+            });
             if(savedCallback>0 && timeline!=null){
                 timeline.focus(savedCallback);
                 savedCallback=0;
@@ -147,6 +158,8 @@ public class CrmDetailActivity extends CrmScreen {
             showEmployeeContracts();
             if(CrmData.yes(data.get("can_contract_create")))body.addView(button(R.string.crm_add,()->edit("contracts",Map.of("employee_id",id))));
         }else if(kind.equals("contracts")){
+            var expiry=text(CrmContractExpiry.label(this,data),true);
+            if(CrmContractExpiry.warning(data))expiry.setTextColor(androidx.core.content.ContextCompat.getColor(this,R.color.color_error));
             showContractParty(R.string.crm_contract_parties_a,CrmForms.PARTY_A);
             showContractParty(R.string.crm_contract_parties_b,CrmForms.PARTY_B);
             section(R.string.crm_contract_term);

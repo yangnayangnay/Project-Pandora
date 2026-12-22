@@ -59,7 +59,8 @@ public class SettingsActivity extends PandoraActivity {
             {"LOG_COMPLETED", "switchNotifLogCompleted"},
             {"LOG_COMMENTED", "switchNotifLogCommented"},
             {"TOP10_DISPATCH_CHANGED", "switchNotifTop10Dispatch"},
-            {"TOP10_IMPORTANT_CHANGED", "switchNotifTop10Important"}
+            {"TOP10_IMPORTANT_CHANGED", "switchNotifTop10Important"},
+            {"CONTRACT_EXPIRING", "switchNotifContractExpiry"}
     };
 
     @Override
@@ -139,6 +140,10 @@ public class SettingsActivity extends PandoraActivity {
         binding.switchNotifTop10Dispatch.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (applyingNotificationPreference) return;
             updateNotificationPreference("TOP10_DISPATCH_CHANGED", isChecked, binding.switchNotifTop10Dispatch);
+        });
+        binding.switchNotifContractExpiry.setOnCheckedChangeListener((button, checked) -> {
+            if (applyingNotificationPreference) return;
+            updateNotificationPreference("CONTRACT_EXPIRING",checked,binding.switchNotifContractExpiry);
         });
         binding.switchNotifTop10Important.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (applyingNotificationPreference) return;
@@ -459,6 +464,7 @@ public class SettingsActivity extends PandoraActivity {
                                 setNotificationSwitch(binding.switchNotifLogCommented, getPrefBool(data, "LOG_COMMENTED", true));
                                 setNotificationSwitch(binding.switchNotifTop10Dispatch, getPrefBool(data, "TOP10_DISPATCH_CHANGED", true));
                                 setNotificationSwitch(binding.switchNotifTop10Important, getPrefBool(data, "TOP10_IMPORTANT_CHANGED", true));
+                                setNotificationSwitch(binding.switchNotifContractExpiry, getPrefBool(data, "CONTRACT_EXPIRING", true));
                                 var cache=com.example.project_pandora.notification.NotificationState.preferences(this,
                                         com.example.project_pandora.core.network.TokenManager.getInstance(this).getUserId()).edit();
                                 for(String type:com.example.project_pandora.notification.NotificationContent.TYPES)
@@ -488,6 +494,7 @@ public class SettingsActivity extends PandoraActivity {
         setNotificationSwitch(binding.switchNotifLogCommented, enabled);
         setNotificationSwitch(binding.switchNotifTop10Dispatch, enabled);
         setNotificationSwitch(binding.switchNotifTop10Important, enabled);
+        setNotificationSwitch(binding.switchNotifContractExpiry, enabled);
     }
 
     /**

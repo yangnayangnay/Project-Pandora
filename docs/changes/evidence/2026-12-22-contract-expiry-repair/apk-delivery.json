@@ -1,0 +1,14 @@
+{
+  "version_name": "1.0.3",
+  "version_code": 4,
+  "application_id": "com.example.project_pandora",
+  "variant": "debug",
+  "filename": "Pandora-1.0.3-contract-expiry-debug.apk",
+  "bytes": 11828219,
+  "sha256": "3740440d20ab1c023802d2eea39e193ab22f38065275f42f197cb75b6de051e0",
+  "signature_verification": "passed; v2",
+  "signer_certificate_sha256": "8e717da91a9d1a176c44179b9ff5c699b2164a69cb3f24a78e29b40365162b30",
+  "installed": false,
+  "physical_device_acceptance": false,
+  "authorization": "User requested GitHub upload and APK packaging after completion of contract fixes"
+}

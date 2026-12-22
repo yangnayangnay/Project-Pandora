@@ -63,6 +63,7 @@ public class TaskNotificationService {
      * @return 跳转 Intent（任务类跳 TaskDetailActivity，其余跳主界面兜底）
      */
     private static Intent intentOfType(Context context, String type, Long taskId, Long logId) {
+        if ("CONTRACT_EXPIRING".equals(type)) return new Intent(context, com.example.project_pandora.ui.notification.NotificationsActivity.class);
         if ("LOG_COMMENTED".equals(type) && logId != null && logId > 0) {
             return new Intent(context, com.example.project_pandora.ui.log.LogDetailActivity.class)
                     .putExtra(com.example.project_pandora.ui.log.LogDetailActivity.EXTRA_LOG_ID, logId.longValue());

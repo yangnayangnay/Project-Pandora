@@ -20,6 +20,29 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class CrmWorkflowTest {
+    @Test void founderSeesClosestExpiringContractsFirstWhileOtherOrderAndPermissionsRemain(){
+        var today=java.time.LocalDate.now(ContractExpiry.ZONE);
+        db.update("INSERT INTO crm_contracts(id,employee_id,name,ends_on) VALUES(1001,2,'近到期',?),(1002,2,'较晚到期',?),(1003,3,'正常合同',?),(1004,3,'无固定期限',NULL)",today.plusDays(3),today.plusDays(12),today.plusMonths(8));
+        assertEquals(List.of(1001L,1002L,1004L,1003L),crm.contracts(4).stream().map(r->((Number)r.get("id")).longValue()).toList());
+        assertEquals(List.of(1004L,1003L,1002L,1001L),crm.contracts(1).stream().map(r->((Number)r.get("id")).longValue()).toList());
+        assertTrue(crm.contracts(2).isEmpty());
+        db.update("UPDATE crm_contracts SET ends_on=? WHERE id=1001",today.plusMonths(6));
+        assertEquals(1002L,((Number)crm.contracts(4).get(0).get("id")).longValue());
+    }
+    @Test void contractEditsShareRevisionStatusAndImmediatelyReconcileReminders(){
+        long id=contract();
+        var end=java.time.LocalDate.now(ContractExpiry.ZONE).plusWeeks(2);
+        tx.executeWithoutResult(t->crm.contract(1,id,Map.of("employee_id",2,"name","网页更新合同","ends_on",end.toString(),"revision",0)));
+        var mobile=crm.contractDetail(4,id);
+        assertEquals("EXPIRING",mobile.get("expiry_state"));assertEquals(1L,((Number)mobile.get("revision")).longValue());
+        assertEquals(3,db.queryForObject("SELECT COUNT(*) FROM notifications WHERE contract_id=? AND is_active=1",Integer.class,id));
+        tx.executeWithoutResult(t->crm.contract(4,id,Map.of("employee_id",2,"name","手机更新合同","ends_on",end.plusMonths(3).toString(),"revision",1)));
+        assertEquals("手机更新合同",crm.contractDetail(1,id).get("name"));
+        assertEquals("ACTIVE",crm.contracts(1).stream().filter(r->((Number)r.get("id")).longValue()==id).findFirst().orElseThrow().get("expiry_state"));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM notifications WHERE contract_id=? AND is_active=1",Integer.class,id));
+        assertThrows(BusinessException.class,()->tx.executeWithoutResult(t->crm.contract(1,id,Map.of("employee_id",2,"name","过时合同","revision",1))));
+        assertEquals("手机更新合同",crm.contractDetail(4,id).get("name"));
+    }
     @Test void pickerBirthdayBasisPersistsWithoutRewritingLegacyLunarValues(){
         var created=tx.execute(t->crm.saveCustomer(2,null,Map.of("name","农历客户","kind","PERSON",
                 "birthday","2024-04-08","birthday_calendar","LUNAR","birthday_basis","SOLAR")));
@@ -327,7 +350,7 @@ class CrmWorkflowTest {
     @Test void additiveMigrationIsRepeatableAndPreservesPersonnelPasswordsAndHistoricalWork(){
         db.update("INSERT INTO tasks(id,name,status,assignee_id,dispatcher_id) VALUES(100,'旧任务','IN_PROGRESS',2,4)");
         migration.afterPropertiesSet();new ResourceDatabasePopulator(new FileSystemResource("src/main/resources/db/crm_v1.sql")).execute(db.getDataSource());
-        assertEquals("keep-a",db.queryForObject("SELECT password_hash FROM users WHERE id=2",String.class));assertEquals("旧任务",db.queryForObject("SELECT name FROM tasks WHERE id=100",String.class));assertEquals(16,db.queryForObject("SELECT COUNT(*) FROM crm_migrations",Integer.class));
+        assertEquals("keep-a",db.queryForObject("SELECT password_hash FROM users WHERE id=2",String.class));assertEquals("旧任务",db.queryForObject("SELECT name FROM tasks WHERE id=100",String.class));assertEquals(17,db.queryForObject("SELECT COUNT(*) FROM crm_migrations",Integer.class));
     }
     @Test void customerManagersReadContactsWhileEmployeesStillNeedScopedGrants(){
         long id=customer(2,"甲企业");

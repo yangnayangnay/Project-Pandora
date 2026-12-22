@@ -598,19 +598,23 @@ public class CrmService {
         }
         if(v.get("compensation_amount")!=null&&v.get("compensation_currency")==null)
             throw invalid("填写劳务报酬金额时请同时填写币种");
-        if(id==null) id=insert("crm_contracts",v);else update("crm_contracts",id,data,v);audit(actor,"CONTRACT",id);return id;
+        if(id==null) id=insert("crm_contracts",v);else update("crm_contracts",id,data,v);
+        new ContractReminders(db).afterContractSaved();audit(actor,"CONTRACT",id);return id;
     }
     public List<Map<String,Object>> contracts(long actor) {
-        access.role(actor);
-        return db.queryForList("""
-                SELECT c.id,c.employee_id,c.name,c.signed_on,c.starts_on,c.ends_on,
+        String role=access.role(actor);
+        var result=db.queryForList("""
+                SELECT c.id,c.employee_id,c.name,c.signed_on,c.starts_on,c.ends_on,c.revision,c.updated_at,
                        u.real_name AS employee_name
                 FROM crm_contracts c JOIN users u ON u.id=c.employee_id ORDER BY c.id DESC
-                """).stream().filter(r->access.contract(actor,((Number)r.get("id")).longValue(),false)).toList();
+                """).stream().filter(r->access.contract(actor,((Number)r.get("id")).longValue(),false))
+                .peek(r->ContractExpiry.enrich(r,LocalDate.now(ContractExpiry.ZONE))).toList();
+        return "FOUNDER".equals(role)?ContractExpiry.prioritize(result):result;
     }
     public Map<String,Object> contractDetail(long actor,long id) {
         access.require(access.contract(actor,id,false));var r=row("crm_contracts",id);r.put("can_edit",access.contract(actor,id,true));
-        r.put("attachments",db.queryForList("SELECT id,name,media_type,byte_size,created_at FROM crm_attachments WHERE contract_id=?",id));r.put("reminder_status","NOT_CONFIGURED");return r;
+        r.put("attachments",db.queryForList("SELECT id,name,media_type,byte_size,created_at FROM crm_attachments WHERE contract_id=?",id));
+        ContractExpiry.enrich(r,LocalDate.now(ContractExpiry.ZONE));r.put("reminder_status",r.get("expiry_state"));return r;
     }
     public Map<String,Object> employeeDetail(long actor,long employee) {
         var people=access.person(actor,employee);var visibleBusiness=businesses(actor,"",employee);

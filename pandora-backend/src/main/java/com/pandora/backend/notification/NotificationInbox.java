@@ -19,10 +19,11 @@ public class NotificationInbox {
     public NotificationInbox(JdbcTemplate db) { this.db = db; }
 
     public ApiResponse<List<Map<String,Object>>> snapshot(long user, long after) {
-        var totals = db.queryForMap("SELECT COALESCE(MAX(id),0) AS newest, COUNT(CASE WHEN is_read=0 THEN 1 END) AS unread FROM notifications WHERE target_user_id=?", user);
+        // Keep the cursor over retained history: withdrawing a reminder must not replay older alerts.
+        var totals = db.queryForMap("SELECT COALESCE(MAX(id),0) AS newest, COUNT(CASE WHEN is_read=0 AND is_active=1 THEN 1 END) AS unread FROM notifications WHERE target_user_id=?", user);
         long max = ((Number)totals.get("newest")).longValue();
         long cursor = after < 0 || after > max ? 0 : after;
-        var response = ApiResponse.success(db.queryForList("SELECT * FROM notifications WHERE target_user_id=? AND id>? AND id<=? ORDER BY id ASC LIMIT 100", user, cursor, max));
+        var response = ApiResponse.success(db.queryForList("SELECT * FROM notifications WHERE is_active=1 AND target_user_id=? AND id>? AND id<=? ORDER BY id ASC LIMIT 100", user, cursor, max));
         response.setMaxNotificationId(max);
         response.setUnreadCount(((Number)totals.get("unread")).longValue());
         return response;

@@ -1,0 +1,123 @@
+{
+  "date": "2026-12-22",
+  "baseline_commit": "d1df7c8b6ee9fef21cf739bcc21cb39e914607d6",
+  "contract_and_notification_backend": {
+    "total": {
+      "tests": 102,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 1
+    },
+    "suites": [
+      {
+        "name": "com.pandora.backend.crm.ContractRemindersTest",
+        "tests": 7,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "time": "1.788"
+      },
+      {
+        "name": "com.pandora.backend.crm.CrmWorkflowTest",
+        "tests": 63,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "time": "10.487"
+      },
+      {
+        "name": "com.pandora.backend.crm.CrmHttpIntegrationTest",
+        "tests": 13,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 1,
+        "time": "27.873"
+      },
+      {
+        "name": "com.pandora.backend.notification.NotificationAccessTest",
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "time": "0.169"
+      },
+      {
+        "name": "com.pandora.backend.notification.NotificationInboxTest",
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "time": "0.05"
+      },
+      {
+        "name": "com.pandora.backend.notification.LogCommentNotificationTest",
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "time": "0.848"
+      },
+      {
+        "name": "com.pandora.backend.notification.Top10DispatchNotificationTest",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "time": "0.161"
+      }
+    ]
+  },
+  "android_jvm": {
+    "tests": 316,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "android_source_and_instrumentation_source_compilation": "passed; task graph inspected; no APK tasks",
+  "web_unit_tests": {
+    "tests": 48,
+    "passed": 48
+  },
+  "web_build": "passed; existing large bundle warning",
+  "browser": {
+    "passed": true,
+    "mode": "真实浏览器，隔离的接口数据桩；非云端数据验收",
+    "checks": [
+      "合同入口不显示员工标签",
+      "员工上下文仅展示该员工合同",
+      "列表临期状态中文显示",
+      "合同详情展示临期提醒",
+      "重新聚焦同步另一端修订与到期状态",
+      "前台定时同步另一端合同修改",
+      "同步保留未保存草稿"
+    ],
+    "failures": []
+  },
+  "backend_full_suite": {
+    "tests": 574,
+    "failures": 0,
+    "errors": 4,
+    "skipped": 2
+  },
+  "baseline_existing_failures": {
+    "total": {
+      "tests": 36,
+      "failures": 0,
+      "errors": 4,
+      "skipped": 0
+    },
+    "cases": [
+      "TaskTagServiceTest.listDetailAndReviewResponsesIncludeOrderedReadableTags",
+      "UserAvatarAndRelationsTest.acceptsExactFiveMegabytesAndServesFromConfiguredDirectory",
+      "UserAvatarAndRelationsTest.repeatedUploadsDoNotOverwriteFilesOrReuseUrls",
+      "UserAvatarAndRelationsTest.taskListAndDetailKeepHistoricalTasksWithoutAdminNames"
+    ]
+  },
+  "not_executed": [
+    "Android device UI acceptance",
+    "physical-device notification delivery",
+    "cloud deployment",
+    "GitHub upload",
+    "APK generation or installation"
+  ]
+}

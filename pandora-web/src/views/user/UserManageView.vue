@@ -3,19 +3,20 @@
     <template #header>
       <div class="directory-header">
         <div>
-          <div class="eyebrow">ORGANIZATION DIRECTORY</div>
+          <div class="eyebrow">组织人员总览</div>
           <h2>人员管理</h2>
           <p>查看全员资料与组织关系。管理员可调整公司岗位、部门与团队，直接上级按组织信息自动确定。</p>
         </div>
         <div class="header-actions">
-          <el-button :tag="'router-link'" to="/user/archives">员工与合同档案</el-button>
-          <el-tag :type="isAdmin ? 'warning' : 'info'" effect="plain">{{ isAdmin ? 'ADMIN 可编辑' : 'FOUNDER 只读' }}</el-tag>
+          <el-button :tag="'router-link'" to="/user/archives">合同档案</el-button>
+          <el-tag :type="isAdmin ? 'warning' : 'info'" effect="plain">{{ isAdmin ? '管理员可编辑' : '创始人只读' }}</el-tag>
           <el-button :loading="loading" @click="loadUsers" aria-label="刷新" title="刷新"><el-icon><Refresh /></el-icon></el-button>
         </div>
       </div>
     </template>
 
     <el-alert v-if="loadError" :title="loadError" type="error" :closable="false" show-icon class="load-alert" />
+    <el-alert v-if="contractError" :title="contractError" type="warning" :closable="false" show-icon class="load-alert" />
 
     <el-dialog v-model="departureVisible" title="办理离职与工作交接" width="min(680px, 94vw)" :close-on-click-modal="!departing" :show-close="!departing" :close-on-press-escape="!departing">
       <div v-loading="departureLoading">
@@ -55,7 +56,12 @@
         </div>
 
         <el-table :data="filteredUsers" stripe row-key="id" empty-text="暂无符合条件的人员" style="width: 100%">
-          <el-table-column prop="real_name" label="姓名" min-width="110" fixed />
+          <el-table-column prop="real_name" label="姓名" min-width="180" fixed><template #default="{row}">
+            <span :class="{'contract-expiring-name':contractWarning(row)}">{{ row.real_name || row.username }}</span>
+            <el-tooltip v-if="contractWarning(row)" :content="`${contractWarning(row).count}份合同临期，最近于${contractWarning(row).ends_on}到期`">
+              <el-button class="contract-expiry-badge" type="danger" plain size="small" :tag="'router-link'" :to="{name:'PersonnelArchives',query:{employee:row.id}}">合同临期</el-button>
+            </el-tooltip>
+          </template></el-table-column>
           <el-table-column prop="username" label="工号" min-width="140" />
           <el-table-column label="职级" min-width="120"><template #default="{ row }">{{ roleMap[row.role] || row.role }}</template></el-table-column>
           <el-table-column label="部门" min-width="120"><template #default="{ row }">{{ hasDepartment(row.role) ? row.department_name || '—' : '不设部门' }}</template></el-table-column>
@@ -84,14 +90,14 @@
         <el-empty v-if="!organizationDepartments.length && !unassignedUsers.length && !founders.length" description="暂无组织资料" />
         <div v-else class="organization-grid">
           <article v-if="founders.length" class="department-card">
-            <div class="department-heading"><div><span class="card-kicker">COMPANY</span><h3>创始人</h3></div><el-tag effect="plain">直属公司</el-tag></div>
+            <div class="department-heading"><div><span class="card-kicker">公司</span><h3>创始人</h3></div><el-tag effect="plain">直属公司</el-tag></div>
             <div class="member-list"><div v-for="member in founders" :key="member.id" class="member-row">
               <span class="member-avatar">{{ memberInitial(member) }}</span><div class="member-copy"><strong>{{ member.real_name || member.username }}</strong><span>{{ relationSummary(member) }}</span></div><el-button link type="primary" @click="detail = member">查看</el-button>
             </div></div>
           </article>
           <article v-for="department in organizationDepartments" :key="department.id" class="department-card">
             <div class="department-heading">
-              <div><span class="card-kicker">DEPARTMENT</span><h3>{{ department.name }}</h3></div>
+              <div><span class="card-kicker">部门</span><h3>{{ department.name }}</h3></div>
               <el-tag effect="plain">{{ departmentMemberCount(department) }} 人</el-tag>
             </div>
             <section v-if="department.heads.length" class="team-card">
@@ -126,7 +132,7 @@
           </article>
 
           <article v-if="unassignedUsers.length" class="department-card unassigned-card">
-            <div class="department-heading"><div><span class="card-kicker">ORGANIZATION</span><h3>未分配部门</h3></div><el-tag effect="plain">{{ unassignedUsers.length }} 人</el-tag></div>
+            <div class="department-heading"><div><span class="card-kicker">组织</span><h3>未分配部门</h3></div><el-tag effect="plain">{{ unassignedUsers.length }} 人</el-tag></div>
             <div class="member-list">
               <div v-for="member in unassignedUsers" :key="member.id" class="member-row">
                 <span class="member-avatar">{{ memberInitial(member) }}</span>
@@ -161,7 +167,7 @@
       </el-descriptions>
       <template #footer>
         <el-button @click="detail = null">关闭</el-button>
-        <el-button v-if="detail && businessRoles.includes(detail.role)" :tag="'router-link'" :to="{ name: 'PersonnelArchives', query: { employee: detail.id } }">员工档案</el-button>
+        <el-button v-if="detail && businessRoles.includes(detail.role)" :tag="'router-link'" :to="{ name: 'PersonnelArchives', query: { employee: detail.id } }">合同档案</el-button>
         <el-button v-if="isAdmin && detail" type="primary" @click="editDetailProfile">编辑资料</el-button>
       </template>
     </el-dialog>
@@ -212,10 +218,14 @@ import { accountProfileForm, profileChanges, profileFieldError } from '@/utils/a
 import { isFutureBirthday } from '@/utils/accountCreation'
 import { setUser } from '@/utils/auth'
 import CrmView from '@/views/crm/CrmView.vue'
+import { expiringContractsByEmployee } from '@/utils/contractExpiry'
 
 const userStore = useUserStore()
 const isAdmin = computed(() => userStore.role === 'ADMIN')
 const users = ref([]), departments = ref([]), teams = ref([])
+const contracts=ref([]),contractError=ref('')
+const contractWarnings=computed(()=>expiringContractsByEmployee(contracts.value))
+const contractWarning=row=>contractWarnings.value.get(String(row.id))
 const archivedUsers = ref([]), restoring = ref(false)
 const archivedDetail = ref(null)
 const loading = ref(false), saving = ref(false), loadError = ref('')
@@ -303,7 +313,9 @@ const loadUsers = async (background = false) => {
   loadError.value = ''
   loadingRequest = (async () => {
     try {
-      const [directory, options, archived] = await Promise.all([request.get('/user/directory'), request.get('/user/directory/options'), isAdmin.value ? request.get('/user/archived') : Promise.resolve({ data: [] })])
+        const [directory, options, archived, contractList] = await Promise.all([request.get('/user/directory'), request.get('/user/directory/options'), isAdmin.value ? request.get('/user/archived') : Promise.resolve({ data: [] }), isAdmin.value ? request.get('/crm/contracts').catch(()=>({data:[],failed:true})) : Promise.resolve({data:[]})])
+        contracts.value=contractList.data || []
+        contractError.value=contractList.failed?'合同到期状态加载失败，请刷新重试。':contracts.value.some(r=>r.ends_on&&!r.expiry_state)?'合同提醒服务尚未就绪，已登记日期保留，请检查服务更新。':''
       archivedUsers.value = archived.data || []
       users.value = (directory.data || []).map(normalizeOrganization); departments.value = options.data?.departments || []; teams.value = options.data?.teams || []
       if (detail.value) detail.value = users.value.find(user => String(user.id) === String(detail.value.id)) || null
@@ -393,6 +405,7 @@ onUnmounted(stopRefreshing)
 </script>
 
 <style scoped>
+.contract-expiring-name{color:var(--el-color-danger);font-weight:700}.contract-expiry-badge{margin-left:8px;vertical-align:middle;white-space:nowrap}
 .automatic-superior { width: 100%; min-height: 40px; padding: 10px 12px; box-sizing: border-box; border-radius: 8px; background: var(--el-fill-color-light); color: var(--el-text-color-regular); line-height: 1.6; }
 .directory-card { border: 1px solid var(--el-border-color-lighter); border-radius: 14px; }
 .directory-header, .organization-intro, .department-heading, .team-heading, .header-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; }

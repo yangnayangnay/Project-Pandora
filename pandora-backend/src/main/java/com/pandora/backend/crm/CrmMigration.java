@@ -97,5 +97,9 @@ public class CrmMigration implements InitializingBean {
             new ResourceDatabasePopulator(new ClassPathResource("db/crm_v16.sql")).execute(db.getDataSource());
             db.update("INSERT INTO crm_migrations(version) SELECT 16 WHERE NOT EXISTS(SELECT 1 FROM crm_migrations WHERE version=16)");
         }
+        if (db.queryForObject("SELECT COUNT(*) FROM crm_migrations WHERE version=17", Integer.class) == 0) {
+            new ResourceDatabasePopulator(new ClassPathResource("db/crm_v17.sql")).execute(db.getDataSource());
+            db.update("INSERT INTO crm_migrations(version) SELECT 17 WHERE NOT EXISTS(SELECT 1 FROM crm_migrations WHERE version=17)");
+        }
     }
 }

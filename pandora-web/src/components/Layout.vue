@@ -4,7 +4,7 @@
       <el-menu :default-active="route.name === 'PersonnelArchives' ? personnelEntry : route.path" router>
         <div class="logo">潘多拉管理端</div>
         <!-- Round19 REQ-19-01: 菜单精简为5项，按角色动态显隐 -->
-        <el-menu-item :index="personnelEntry"><el-icon><User /></el-icon>{{ personnelEntry === '/user' ? '人员管理' : '员工与合同档案' }}</el-menu-item>
+        <el-menu-item :index="personnelEntry"><el-icon><User /></el-icon>{{ personnelEntry === '/user' ? '人员管理' : '合同档案' }}</el-menu-item>
         <el-menu-item index="/customers"><el-icon><UserFilled /></el-icon>客户管理</el-menu-item>
         <el-menu-item index="/crm"><el-icon><Key /></el-icon>档案授权</el-menu-item>
         <el-menu-item index="/user/dept-team" v-if="userStore.role === 'ADMIN'"><el-icon><OfficeBuilding /></el-icon>部门与团队</el-menu-item>

@@ -9,7 +9,7 @@ import java.util.Objects;
 public final class NotificationContent {
     private NotificationContent() {}
     public static final String[] TYPES = {"NEW_TASK", "STATUS_CHANGE", "LOG_COMPLETED", "LOG_COMMENTED",
-            "TOP10_DISPATCH_CHANGED", "TOP10_IMPORTANT_CHANGED"};
+            "TOP10_DISPATCH_CHANGED", "TOP10_IMPORTANT_CHANGED", "CONTRACT_EXPIRING"};
     public static Long logId(Map<String, Object> row) {
         if (!"LOG_COMMENTED".equals(TaskTags.value(row, "type"))) return null;
         Long id = NumberCompat.toLong(TaskTags.value(row, "log_id"));
@@ -17,6 +17,7 @@ public final class NotificationContent {
     }
     public static String listTitle(String type) {
         switch (Objects.toString(type, "")) {
+            case "CONTRACT_EXPIRING": return "合同到期提醒";
             case "NEW_TASK": return "任务派发";
             case "STATUS_CHANGE": return "任务更新";
             case "LOG_COMPLETED": return "日志动态";
@@ -28,6 +29,7 @@ public final class NotificationContent {
     }
     public static String systemTitle(String type) {
         switch (Objects.toString(type, "")) {
+            case "CONTRACT_EXPIRING": return "合同到期提醒";
             case "NEW_TASK": case "STATUS_CHANGE": return "任务通知";
             case "LOG_COMPLETED": return "日志通知";
             case "LOG_COMMENTED": return "上级评论了你的日志";

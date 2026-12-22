@@ -22,6 +22,7 @@ class LogCommentNotificationTest {
         var source=new DriverManagerDataSource("jdbc:h2:mem:log-comment-notice-"+UUID.randomUUID()+";MODE=MySQL;DB_CLOSE_DELAY=-1","sa","");
         new ResourceDatabasePopulator(new FileSystemResource("src/main/resources/db/h2_schema.sql")).execute(source);
         db=new JdbcTemplate(source); db.update("DELETE FROM users");
+        new com.pandora.backend.crm.CrmMigration(db).afterPropertiesSet();
         db.update("INSERT INTO users(id,username,real_name,password_hash,role,approval_status) VALUES(1,'leader','上级','hash','TEAM_LEADER','APPROVED'),(2,'employee','下属','hash','EMPLOYEE','APPROVED'),(3,'peer','同事','hash','EMPLOYEE','APPROVED'),(4,'admin','管理员','hash','ADMIN','APPROVED')");
         db.update("INSERT INTO user_hierarchy(superior_id,subordinate_id) VALUES(1,2)");
         db.update("INSERT INTO work_logs(id,user_id,work_item,log_date) VALUES(90,2,'11月23日日志','2026-11-23')");

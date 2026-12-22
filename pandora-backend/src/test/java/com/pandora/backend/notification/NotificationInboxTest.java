@@ -10,7 +10,7 @@ class NotificationInboxTest {
     JdbcTemplate db; NotificationInbox inbox;
     @BeforeEach void setup() {
         db=new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:inbox-"+UUID.randomUUID()+";MODE=MySQL;DB_CLOSE_DELAY=-1","sa",""));
-        db.execute("CREATE TABLE notifications(id BIGINT PRIMARY KEY,target_user_id BIGINT,is_read INT DEFAULT 0,content VARCHAR(100))");
+        db.execute("CREATE TABLE notifications(is_active INT NOT NULL DEFAULT 1,id BIGINT PRIMARY KEY,target_user_id BIGINT,is_read INT DEFAULT 0,content VARCHAR(100))");
         inbox=new NotificationInbox(db);
     }
     @Test void unreadCountIncludesOldUnreadEvenWhenDeliveryCursorAlreadyAdvancedAndIsAccountScoped() {

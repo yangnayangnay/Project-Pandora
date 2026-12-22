@@ -3,7 +3,7 @@
     <template v-if="!archived">
     <el-alert v-if="!personnel && meta.can_grant" title="现有合同由管理员和创始人编辑，其他人员可按授权查看。" type="info" :closable="false" />
     <el-button v-if="personnel && canManagePersonnel" tag="router-link" to="/user" text>返回人员管理</el-button>
-    <el-tabs class="crm-nav-tabs" v-model="section" @tab-change="changeSection"><el-tab-pane v-for="tab in tabs" :key="tab[0]" :label="tab[1]" :name="tab[0]" /></el-tabs>
+    <h2 v-if="personnel">合同档案</h2><el-tabs v-else class="crm-nav-tabs" v-model="section" @tab-change="changeSection"><el-tab-pane v-for="tab in tabs" :key="tab[0]" :label="tab[1]" :name="tab[0]" /></el-tabs>
     <div class="tools"><el-button :loading="loading" aria-label="刷新" title="刷新" @click="load"><el-icon><Refresh /></el-icon></el-button><FilterToggle v-model:expanded="filtersOpen" :count="activeFilters" controls="crm-filters"/><el-button v-if="section==='grants'" type="primary" @click="edit(section)">新增</el-button><span class="result-count" role="status">{{ section==='employees' ? `筛选 ${rows.length} 人 / 在职员工 ${employeeTotal} 人` : `共 ${filteredRows.length} 条可见记录` }}</span></div>
     <div class="search-surface"><el-input v-model="query" clearable :placeholder="section==='grants'?'姓名/工号/对象编号':section==='employees'?'搜索姓名或工号':'搜索名称'" :aria-label="section==='grants'?'搜索授权':section==='employees'?'搜索姓名或工号':'搜索名称'" @keyup.enter="load" /></div>
     <div v-show="filtersOpen" id="crm-filters" class="filter-panel">
@@ -26,7 +26,7 @@
     <div v-if="section==='employees'" v-loading="loading" class="employee-grid"><button v-for="person in rows" :key="person.id" type="button" class="employee-card" @click="openRow(person)"><strong>{{ person.real_name||person.username }}</strong><span>工号 {{ person.employee_no||person.username }}</span><span class="employee-role">{{ employeeRoles[person.role]||person.role }}</span><span>{{ employeeOrganization(person) }}</span><span class="card-action">查看档案 →</span></button><el-empty v-if="!rows.length&&!loading" description="暂无符合条件的员工" /></div>
     <el-table v-else :data="filteredRows" v-loading="loading" stripe empty-text="暂无权限范围内的记录" @row-click="openRow">
       <el-table-column prop="id" label="编号" width="80" /><el-table-column :prop="section==='grants'?'real_name':'name'" label="名称/人员" min-width="160" show-overflow-tooltip />
-      <el-table-column v-if="section==='contracts'" label="员工"><template #default="{row}"><el-button text type="primary" @click.stop="open('employees',row.employee_id)">{{ row.employee_name }}</el-button></template></el-table-column><el-table-column v-if="section==='contracts'" prop="ends_on" label="到期日期" />
+      <el-table-column v-if="section==='contracts'" label="员工"><template #default="{row}"><span>{{ row.employee_name }}</span></template></el-table-column><el-table-column v-if="section==='contracts'" prop="ends_on" label="到期日期" /><el-table-column v-if="section==='contracts'" label="到期状态" min-width="185"><template #default="{row}"><el-tag :type="contractExpiryTone(row)">{{ contractExpiryLabel(row) }}</el-tag></template></el-table-column>
       <el-table-column v-if="section==='grants'" label="对象类型"><template #default="{row}">{{ labels(row.resource_type) }}</template></el-table-column><el-table-column v-if="section==='grants'" prop="resource_id" label="对象编号" /><el-table-column v-if="section==='grants'" label="权限"><template #default="{row}">{{ permissionLabel(row) }}</template></el-table-column>
       <el-table-column v-if="section==='grants'" prop="username" label="工号" min-width="110" />
       <el-table-column label="操作" width="90"><template #default="{row}"><el-button v-if="section==='grants'" text type="danger" @click.stop="revoke(row)">撤销</el-button><el-button v-else text type="primary" @click.stop="openRow(row)">查看</el-button></template></el-table-column>
@@ -66,7 +66,7 @@
           <el-table-column label="操作"><template #default="{row}"><el-button text type="primary" @click="open('contracts',row.id)">查看合同</el-button></template></el-table-column>
         </el-table></template>
       <template v-if="detailKind==='services' && detail.id"><el-descriptions :column="1" border><el-descriptions-item label="服务日期">{{ detail.occurred_on }}</el-descriptions-item><el-descriptions-item label="实际数量">{{ detail.quantity }}</el-descriptions-item><el-descriptions-item label="完成情况"><RecordStatus :value="detail.status"/></el-descriptions-item><el-descriptions-item v-if="detail.membership_name" label="会员资格">{{ detail.membership_name }}</el-descriptions-item><el-descriptions-item v-if="detail.entitlement_name" label="使用权益">{{ detail.entitlement_name }}</el-descriptions-item><el-descriptions-item v-if="detail.notes" label="交付说明">{{ detail.notes }}</el-descriptions-item></el-descriptions><h3>关联客户</h3><RecordLinks :records="detail.customer_name ? [{name:detail.customer_name}] : []" names-only /></template>
-      <template v-if="detailKind==='contracts' && detail.id">
+      <template v-if="detailKind==='contracts' && detail.id"><el-alert :title="contractExpiryLabel(detail)" :type="detail.expiry_state==='EXPIRING'?'warning':detail.expiry_state==='EXPIRED'?'error':'info'" :closable="false" />
         <el-descriptions :column="1" border>
           <el-descriptions-item label="合同名称">{{ detail.name }}</el-descriptions-item>
           <el-descriptions-item label="档案编号">{{ detail.id }}</el-descriptions-item>
@@ -125,12 +125,13 @@ import FilterToggle from '@/components/FilterToggle.vue'
 import ServiceRecords from './ServiceRecords.vue'
 import { employeeRoles,employeeOrganization,organizationOptions } from '@/utils/crmDirectory'
 import MembershipOptionsPanel from './MembershipOptionsPanel.vue'
+import { contractExpiryLabel, contractExpiryTone } from '@/utils/contractExpiry'
 const props = defineProps({ personnel: Boolean, archived: Object })
 const emit = defineEmits(['archive-closed'])
 const userStore = useUserStore()
 const canManagePersonnel = computed(() => ['ADMIN','FOUNDER'].includes(userStore.role))
 const route = useRoute()
-const meta=ref({people:[]}),section=ref(props.personnel ? 'employees' : 'grants'),query=ref(''),rows=ref([]),error=ref(''),loading=ref(false)
+const meta=ref({people:[]}),section=ref(props.personnel ? 'contracts' : 'grants'),query=ref(''),rows=ref([]),error=ref(''),loading=ref(false)
 const membershipOptionsVisible=ref(false)
 const filtersOpen=ref(true),employeeRole=ref(''),employeeDepartment=ref(''),employeeTeam=ref(''),employeeTotal=ref(0)
 const grantType=ref(''),grantPermission=ref(''),grantRecipient=ref(''),grantTargets=ref([]),targetsLoading=ref(false)
@@ -155,7 +156,7 @@ watch(query,()=>{clearTimeout(queryTimer);listSequence++;queryTimer=setTimeout(l
 watch(()=>form.value.resource_type,()=>{if(formKind.value==='grants'){form.value.resource_id=undefined;form.value.permission=undefined;grantTargets.value=[];targetSequence++}})
 async function searchTargets(q){if(!form.value.resource_type)return;const seq=++targetSequence;targetsLoading.value=true;try{const res=await crmGet('grant-targets',{resource_type:form.value.resource_type,q});if(seq===targetSequence)grantTargets.value=res.data}catch(e){if(seq===targetSequence)formError.value=errorMessage(e)}finally{if(seq===targetSequence)targetsLoading.value=false}}
 const tabs = computed(() => props.personnel
-  ? [['employees','员工档案'], ['contracts','合同档案']]
+  ? [['contracts','合同档案']]
   : [['grants','档案授权']])
 const detailFields=[['name','名称'],['kind','类型'],['status','状态'],['owner_name','负责人'],['creator_name','创建人'],['phone','联系方式'],['birthday','生日'],['birthday_calendar','生日历法'],['email','邮箱'],['address','地址'],['source','来源'],['external_id','外部编号'],['starts_on','开始日期'],['ends_on','结束日期'],['notes','说明']]
 const visibleDetailFields=computed(()=>detailFields.filter(([key])=>detail.value[key]))
@@ -168,7 +169,7 @@ function permissionLabel(row) {
   }
   return permissions.find(p => p.value === row.permission)?.label || row.permission
 }
-const filteredRows=computed(()=>section.value==='contracts'?rows.value.filter(r=>`${r.name||''}${r.employee_name||''}`.toLowerCase().includes(query.value.trim().toLowerCase())):rows.value.filter(r=>r.resource_type!=='BUSINESS'))
+const filteredRows=computed(()=>section.value==='contracts'?rows.value.filter(r=>(!route.query.employee || Number(r.employee_id)===Number(route.query.employee)) && `${r.name||''} ${r.employee_name||''}`.toLowerCase().includes(query.value.trim().toLowerCase())):rows.value.filter(r=>r.resource_type!=='BUSINESS'))
 async function load() {
   clearTimeout(queryTimer)
   const sequence = ++listSequence, selected = section.value
@@ -311,14 +312,32 @@ async function previewAttachment(row) {
 const beforeUnload=e=>{if(editing.value&&JSON.stringify(form.value)!==original){e.preventDefault();e.returnValue=''}}
 onBeforeRouteLeave(async()=>!editing.value||await allowDiscard())
 function openEmployeeFromRoute() {
-  const id = Number(route.query.employee)
-  if (props.personnel && Number.isSafeInteger(id) && id > 0) open('employees',id)
+  if (props.personnel) { section.value='contracts'; if (detailKind.value==='employees') detailVisible.value=false }
 }
 watch(()=>route.query.employee, () => {
   if (!props.archived && route.name === 'PersonnelArchives') openEmployeeFromRoute()
 })
 let alreadyActivated = false
+let syncTimer,syncing=false,syncGeneration=0
+async function refreshContracts() {
+  if (!props.personnel || syncing || document.hidden || editing.value || saving.value || uploading.value || loading.value || detailLoading.value) return
+  syncing=true
+  const sync=syncGeneration
+  const seq=listSequence, detailSeq=detailSequence, current=detailId.value
+  try {
+    const [list,record]=await Promise.all([crmGet('contracts'),detailVisible.value && detailKind.value==='contracts' ? crmGet(`contracts/${current}`) : null])
+    if(sync!==syncGeneration || seq!==listSequence || detailSeq!==detailSequence || editing.value || saving.value || uploading.value) return
+    rows.value=list.data || []
+    if(record && current===detailId.value && detailVisible.value) detail.value=record.data
+    error.value=''
+  } catch(e) {
+    if(sync===syncGeneration && seq===listSequence && detailSeq===detailSequence) { error.value=errorMessage(e); if([401,403,404].includes(e.response?.status)){ rows.value=[];detail.value={} } }
+  } finally { if(sync===syncGeneration) syncing=false }
+}
+function stopContractSync(){syncGeneration++;syncing=false;clearInterval(syncTimer);window.removeEventListener('focus',refreshContracts);document.removeEventListener('visibilitychange',refreshContracts)}
+function startContractSync(){stopContractSync();if(props.personnel){syncTimer=setInterval(refreshContracts,15000);window.addEventListener('focus',refreshContracts);document.addEventListener('visibilitychange',refreshContracts)}}
 onMounted(async () => {
+  startContractSync()
   if (props.archived) {
     open('employees',props.archived.id)
     await load()
@@ -328,6 +347,7 @@ onMounted(async () => {
   }
 })
 onActivated(() => {
+  startContractSync()
   window.addEventListener('beforeunload', beforeUnload)
   if (alreadyActivated) {
     load()
@@ -336,10 +356,12 @@ onActivated(() => {
   alreadyActivated = true
 })
 onDeactivated(() => {
+  stopContractSync()
   clearTimeout(queryTimer)
   window.removeEventListener('beforeunload', beforeUnload)
 })
 onBeforeUnmount(() => {
+  stopContractSync()
   listSequence++
   detailSequence++
   targetSequence++

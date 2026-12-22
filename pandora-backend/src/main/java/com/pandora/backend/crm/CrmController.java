@@ -38,6 +38,8 @@ public class CrmController {
         meta.put("can_grant","ADMIN".equals(role));
         meta.put("orders_connected",false);
         meta.put("automatic_reminders",false);
+        meta.put("contract_reminders",true);
+        meta.put("contract_reminder_policy","CALENDAR_MONTH");
         meta.put("follow_channels",CrmFollowUps.CHANNELS);
         meta.put("follow_outcomes",CrmFollowUps.OUTCOMES);
         return ApiResponse.success(meta);
@@ -133,7 +135,7 @@ public class CrmController {
     @PutMapping("/businesses/{id}") public ApiResponse<?> updateBusiness(@PathVariable long id,@RequestBody Map<String,Object> data) {return ApiResponse.success(service.saveBusiness(actor(),id,data));}
     @GetMapping("/employees/{id}") public ApiResponse<?> employee(@PathVariable long id) {return ApiResponse.success(service.employeeDetail(actor(),id));}
     @PutMapping("/employees/{id}") public ApiResponse<?> saveEmployee(@PathVariable long id,@RequestBody Map<String,Object> data) {service.saveEmployee(actor(),id,data);return ApiResponse.success();}
-    @GetMapping("/contracts") public ApiResponse<?> contracts() {return ApiResponse.success(service.contracts(actor()));}
+    @GetMapping("/contracts") public ResponseEntity<ApiResponse<?>> contracts() {return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.success(service.contracts(actor())));}
     @GetMapping("/contracts/{id}") public ResponseEntity<ApiResponse<?>> contract(@PathVariable long id) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.success(service.contractDetail(actor(),id)));
     }
