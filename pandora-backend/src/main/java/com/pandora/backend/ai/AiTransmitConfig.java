@@ -38,7 +38,38 @@ public final class AiTransmitConfig {
         if (!apiUrl.startsWith("http://") && !apiUrl.startsWith("https://")) {
             return unusable();
         }
+        // 安全加固：拒绝指向内网/回环/私有的地址，防止 SSRF
+        if (isInternalHost(apiUrl)) {
+            return unusable();
+        }
         return new AiTransmitConfig(apiUrl, apiKey == null ? "" : apiKey, model, true);
+    }
+
+    /** 判断 URL 主机是否为内网/回环/私有地址（用于阻断 SSRF）。 */
+    private static boolean isInternalHost(String url) {
+        try {
+            String host = java.net.URI.create(url).getHost();
+            if (host == null) {
+                return true;
+            }
+            host = host.toLowerCase(java.util.Locale.ROOT);
+            if (host.equals("localhost") || host.equals("::1") || host.equals("[::1]") || host.equals("0.0.0.0")) {
+                return true;
+            }
+            if (host.startsWith("127.") || host.startsWith("10.") || host.startsWith("192.168.")
+                    || host.startsWith("169.254.")) {
+                return true;
+            }
+            if (host.startsWith("172.")) {
+                String[] p = host.split("\\.");
+                if (p.length == 4 && Integer.parseInt(p[1]) >= 16 && Integer.parseInt(p[1]) <= 31) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (Exception e) {
+            return true;
+        }
     }
 
     private static AiTransmitConfig unusable() {

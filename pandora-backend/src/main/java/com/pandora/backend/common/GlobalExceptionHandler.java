@@ -91,6 +91,17 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * 处理上传文件超过大小限制异常。
+     * 返回 HTTP 400，避免向客户端暴露 500 内部错误。
+     */
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMaxUploadSize(Exception e) {
+        log.warn("Upload too large: {}", e.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error(ErrorCode.BAD_REQUEST.getCode(), "文件过大，请不超过限制大小"));
+    }
+
+    /**
      * 处理所有未捕获的异常。
      * 返回 HTTP 500 Internal Server Error，记录错误日志。
      */

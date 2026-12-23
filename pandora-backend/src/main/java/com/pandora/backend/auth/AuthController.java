@@ -77,6 +77,10 @@ public class AuthController {
         if (password.length() < 6) {
             throw new BusinessException(ErrorCode.PASSWORD_TOO_SHORT);
         }
+        // 安全加固：禁止纯数字弱口令，密码需包含字母或符号
+        if (password.chars().allMatch(Character::isDigit)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "密码不能为纯数字，请包含字母或符号");
+        }
 
         // 角色为空时默认为普通员工
         if (role == null || role.trim().isEmpty()) {

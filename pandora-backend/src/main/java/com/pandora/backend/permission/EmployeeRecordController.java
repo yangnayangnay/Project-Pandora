@@ -9,11 +9,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 import com.pandora.backend.audit.Auditable;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 @RestController
 @RequestMapping("/employee-records")
+@org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
 public class EmployeeRecordController {
 
     @Autowired
@@ -31,11 +33,13 @@ public class EmployeeRecordController {
                 "LEFT JOIN departments d ON er.department_id = d.id " +
                 "LEFT JOIN teams t ON er.team_id = t.id " +
                 "WHERE er.deleted = 0";
+        List<Object> args = new ArrayList<>();
         if (status != null && !status.isEmpty()) {
-            sql += " AND er.status = '" + status.replace("'", "") + "'";
+            sql += " AND er.status = ?";
+            args.add(status);
         }
         sql += " ORDER BY er.id";
-        List<Map<String, Object>> records = jdbcTemplate.queryForList(sql);
+        List<Map<String, Object>> records = jdbcTemplate.queryForList(sql, args.toArray());
         return ResponseEntity.ok(ApiResponse.success(com.pandora.backend.user.OrganizationRules.normalize(records)));
     }
 

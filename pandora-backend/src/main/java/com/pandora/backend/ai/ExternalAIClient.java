@@ -68,7 +68,8 @@ public class ExternalAIClient {
             if (e.getMessage() != null && e.getMessage().contains("429")) {
                 throw new BusinessException(ErrorCode.AI_QUOTA_LOW);
             }
-            throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "外部AI调用失败: " + e.getMessage());
+            // 安全加固：不把底层异常信息回显给客户端，避免泄露内部地址/细节
+            throw new BusinessException(ErrorCode.AI_UNAVAILABLE);
         }
     }
 

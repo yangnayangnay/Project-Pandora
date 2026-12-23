@@ -106,6 +106,13 @@ public class AuditController {
 
     private static String csvEscape(String value) {
         if (value == null) return "";
+        // 安全加固：防 CSV/Excel 公式注入（以 = + - @ 或制表符开头时前置单引号）
+        if (!value.isEmpty()) {
+            char first = value.charAt(0);
+            if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
+                value = "'" + value;
+            }
+        }
         if (value.contains(",") || value.contains("\"") || value.contains("\n")) {
             return "\"" + value.replace("\"", "\"\"") + "\"";
         }
