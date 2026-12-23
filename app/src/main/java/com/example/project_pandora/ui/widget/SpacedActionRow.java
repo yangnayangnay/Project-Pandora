@@ -10,10 +10,16 @@ import java.util.*;
 /** Measures labels at the actual font scale, wrapping equal-width actions instead of clipping them. */
 public final class SpacedActionRow extends ViewGroup {
     private int columns,cellWidth,rowHeight;
+    private boolean singleRow;
     private final List<View> visible=new ArrayList<>();
     private final Map<TextView, String[]> labelVariants=new HashMap<>();
     public SpacedActionRow(Context context){super(context);}
     public SpacedActionRow(Context context,AttributeSet attrs){super(context,attrs);}
+    /** Keep short actions together and let their labels wrap within equal-width cells. */
+    public void setSingleRow(boolean singleRow){
+        this.singleRow=singleRow;
+        requestLayout();
+    }
     public void reserveLabels(TextView action,String... labels){
         labelVariants.put(action,labels.clone());
         requestLayout();
@@ -38,7 +44,8 @@ public final class SpacedActionRow extends ViewGroup {
         }
         int width=MeasureSpec.getSize(widthSpec);if(MeasureSpec.getMode(widthSpec)==MeasureSpec.UNSPECIFIED)width=preferred*visible.size()+Math.max(0,visible.size()-1)*gap+getPaddingLeft()+getPaddingRight();
         int available=Math.max(0,width-getPaddingLeft()-getPaddingRight());
-        columns=ActionRowMetrics.columns(available,preferred,gap,visible.size());cellWidth=ActionRowMetrics.cellWidth(available,gap,columns);rowHeight=dp(48);
+        columns=singleRow?visible.size():ActionRowMetrics.columns(available,preferred,gap,visible.size());
+        cellWidth=ActionRowMetrics.cellWidth(available,gap,columns);rowHeight=dp(48);
         for(View child:visible){
             child.measure(MeasureSpec.makeMeasureSpec(cellWidth,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));
             int height=child.getMeasuredHeight();

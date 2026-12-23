@@ -15,6 +15,7 @@ final class CrmArchiveFilters {
     private final CrmArchive filter=new CrmArchive();
     private final Runnable changed;
     private final CrmDropdown mode;
+    final MaterialButton pendingAction;
     private final MaterialButton statistics;
     private final TextView reminder;
     private List<Map<String,Object>> source=List.of();
@@ -26,6 +27,7 @@ final class CrmArchiveFilters {
             filter.mode=state.getInt("archive.mode");
         }
         if(filter.mode<0||filter.mode>=CrmArchive.MODES.length)filter.mode=0;
+        pendingAction=screen.button(R.string.ca_pending_action,()->selectMode(pending()?0:CrmArchive.PENDING));
         mode=new CrmDropdown(screen,R.string.crm_customer_scope);
         panel.addView(mode.layout,new LinearLayout.LayoutParams(-1,-2));
         reminder=new TextView(screen);
@@ -46,8 +48,9 @@ final class CrmArchiveFilters {
         ready=meta.containsKey("follow_channels");
         filter.actor=id(meta.get("actor_id"));
         mode.layout.setVisibility(ready?View.VISIBLE:View.GONE);
+        pendingAction.setVisibility(ready?View.VISIBLE:View.GONE);
         reminder.setVisibility(View.GONE);source=List.of();
-        if(ready)showTabs();
+        if(ready)updateMode();
     }
     void save(Bundle state){
         state.putInt("archive.mode",filter.mode);
@@ -55,16 +58,24 @@ final class CrmArchiveFilters {
     int count(){return filter.mode>0?1:0;}
     void reset(){
         filter.mode=0;filter.staff=0;filter.expiryDays=filter.quietDays=30;
-        if(ready)showTabs();
+        if(ready)updateMode();
     }
     boolean pending(){return ready&&filter.mode==CrmArchive.PENDING;}
-    private void showTabs(){
+    private void selectMode(int selected){
+        filter.mode=selected;
+        updateMode();
+        changed.run();
+    }
+    private void updateMode(){
+        pendingAction.setSelected(pending());
+        pendingAction.setText(pending()?R.string.ca_pending_selected:R.string.ca_pending_action);
         var choices=new ArrayList<Map<String,Object>>();
-        for(int index=0;index<CrmArchive.MODES.length;index++)
+        for(int index=0;index<CrmArchive.MODES.length;index++){
+            if(index==CrmArchive.PENDING)continue;
             choices.add(Map.of("id",index,"name",screen.getString(CrmArchive.MODES[index])));
-        mode.options(choices,screen.getString(CrmArchive.MODES[filter.mode]),selected->{
-            filter.mode=(int)id(selected.get("id"));showTabs();changed.run();
-        });
+        }
+        String value=pending()?"":screen.getString(CrmArchive.MODES[filter.mode]);
+        mode.options(choices,value,selected->selectMode((int)id(selected.get("id"))));
     }
     List<Map<String,Object>> apply(List<Map<String,Object>> all){
         if(!ready)return all;

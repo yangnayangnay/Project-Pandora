@@ -1,5 +1,7 @@
 <resources>
     <string name="ca_pending">待回访</string>
+    <string name="ca_pending_action">未回访</string>
+    <string name="ca_pending_selected">✓ 未回访</string>
     <string name="ca_saved">已省金额</string>
     <string name="ca_optional">回访提醒日期（选填）</string>
     <string name="ca_empty">该客户已无待回访提醒</string>

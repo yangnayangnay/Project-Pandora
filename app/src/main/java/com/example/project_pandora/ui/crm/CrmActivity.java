@@ -79,9 +79,14 @@ public class CrmActivity extends CrmScreen {
         teamAction=secondary(R.string.crm_all_teams,()->chooseOrganization(true));options.addView(teamAction);
         MaterialButton reset=button(R.string.crm_reset,()->{query.setText("");sortByName=false;clearFilters();updateFilters();load();});
         relationshipFilters=new CrmRelationshipFilters(this,()->{clearReadingPosition();updateFilters();load();});filterPanel.addView(relationshipFilters,new LinearLayout.LayoutParams(-1,-2));if(restore)relationshipFilters.restore(state);
-        if(customerIndex!=null)archiveFilters=new CrmArchiveFilters(this,filterPanel,state,reset,()->{
-            clearReadingPosition();updateFilters();load();
-        });
+        if(customerIndex!=null){
+            archiveFilters=new CrmArchiveFilters(this,filterPanel,state,reset,()->{
+                clearReadingPosition();updateFilters();load();
+            });
+            actions.setSingleRow(true);
+            filter.setPaddingRelative(dp(4),filter.getPaddingTop(),dp(4),filter.getPaddingBottom());
+            actions.addView(archiveFilters.pendingAction,actions.indexOfChild(create));
+        }
         if(archiveFilters==null)filterPanel.addView(reset);
         resultCount=new TextView(this);resultCount.setTextAppearance(R.style.TextAppearance_Pandora_BodySmall);resultCount.setTextColor(androidx.core.content.ContextCompat.getColor(this,R.color.color_text_secondary));resultCount.setPadding(0,dp(8),0,dp(12));resultCount.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);controls.addView(resultCount);
         filterPanel.setVisibility(restore&&state.getBoolean("expanded",false)?View.VISIBLE:View.GONE);updateFilters();
